@@ -16,7 +16,6 @@ BOT_USERNAME = "VIP_SONG_TEST_BOT"
 API_ID = 30739551
 API_HASH = "275fc5794aa002123b405b27aa74afbe"
 
-# ✅ NAYA STRING SESSION
 STRING_SESSION = "AQHVDF8AThNiNxkuMc1lHOtn7Zz2dJI30uWJJ_THljo578M5tL6dnYmlvNugyj2Vr5yODRdqxNxGSMacKGAVrUO7cPWW1GAcWrtbhSmQh2QjPt4s2c1B1hic5VJ40Puc4zc2sq_ErglSA6bJZh6kjem3wPSBCkZVukt8iD-7EdfBdLi5f3brSpz5w5M5gLudK_IPoOLNmhTEvO44tNLZYCOZuRYnbXBWlco0Soq3HfJSryAYlSrdJ-qcl5BTegzBeTczGrLzQ4Z6N2ghVYrCuiVYwLCn6rcNDLU7u0TClqn6_Q2Smwi4fNCkZbARQ5j9NR1sPPS20spNFrmxmXwMOZq9zqtI6wAAAAHWrqbwAA"
 
 MONGODB_URI = "mongodb+srv://nikilsaxena843_db_user:3gF2wyT4IjsFt0cY@vipbot.puv6gfk.mongodb.net/?appName=vipbot"
@@ -28,13 +27,14 @@ RESULTS_PER_QUERY = 20
 PANEL_PORT = 8080
 
 MIN_DURATION_SEC = 60
-MAX_DURATION_SEC = 1200      # 20 minutes
+MAX_DURATION_SEC = 1200
 
-# ⬇️ NAYA: Retry settings
-NO_RESPONSE_RETRY_SEC = 5    # 5 second tak response na aaye to resend
-MAX_RESEND_ATTEMPTS = 3      # max 3 baar resend
+# ==================== RETRY SETTINGS ====================
+NO_RESPONSE_RETRY_SEC = 5
+UPLOADING_STUCK_SEC = 120
+MAX_RESEND_ATTEMPTS = 5
 
-# ==================== SEARCH QUERIES (FOCUSED) ====================
+# ==================== SEARCH QUERIES ====================
 SEARCH_QUERIES = [
     # ================= BHOJPURI =================
     "bhojpuri song", "bhojpuri hit song", "bhojpuri new song",
@@ -64,7 +64,10 @@ SEARCH_QUERIES = [
     "gulzaar chhaniwala hit song",
     "PS Polist song", "PS Polist", "PS Polist new song",
     "sapna chaudhary song", "sapna chaudhary haryanvi song",
+    "sapna chaudhary new song", "sapna chaudhary hit song",
     "renuka panwar song", "renuka panwar haryanvi song",
+    "manish sonipat aala song", "manish sonipat aala new song",
+    "manish sonipat aala hit song", "manish sonipat aala haryanvi song",
 
     # ================= PUNJABI =================
     "punjabi song", "punjabi hit song", "punjabi new song",
@@ -93,6 +96,8 @@ SEARCH_QUERIES = [
     "amrinder gill song", "amrinder gill old song",
     "daler mehndi song", "daler mehndi punjabi song",
     "daler mehndi hit song",
+    "raju punjabi song", "raju punjabi new song", "raju punjabi hit song",
+    "raju punjabi haryanvi song", "raju punjabi old song",
 
     # ================= BOLLYWOOD / HINDI =================
     "bollywood song", "bollywood hit song", "bollywood new song",
@@ -128,6 +133,21 @@ SEARCH_QUERIES = [
     "armaan malik song", "armaan malik new song",
     "sachet parampara song", "sachet tandon song",
     "palak muchhal song", "tulsi kumar song",
+
+    # ================= NEW ADDED SINGERS =================
+    "arijit singh song", "arijit singh new song",
+    "arijit singh sad song", "arijit singh romantic song",
+    "arijit singh hit song", "arijit singh best song",
+    "ruchika jangid song", "ruchika jangid new song",
+    "ruchika jangid hit song", "ruchika jangid haryanvi song",
+    "nusrat fateh ali khan song", "nusrat fateh ali khan qawwali",
+    "nusrat fateh ali khan new song", "nusrat fateh ali khan hit song",
+    "nusrat fateh ali khan sufi song", "nusrat fateh ali khan best song",
+    "paradox song", "paradox new song", "paradox rap song",
+    "paradox punjabi song", "paradox hit song",
+    "mc square song", "mc square new song", "mc square rap song",
+    "mc square haryanvi song", "mc square hit song",
+    "mc square mtv hustle song",
 
     # ================= HONEY SINGH / BADSHAH / RAP =================
     "yo yo honey singh song", "honey singh song", "honey singh new song",
@@ -271,6 +291,8 @@ SEARCH_QUERIES = [
     "nirahua song", "nirahua new song",
     "PS Polist song", "PS Polist new song",
     "renuka panwar song", "sapna chaudhary song",
+    "manish sonipat aala song", "manish sonipat aala haryanvi song",
+    "raju punjabi song", "raju punjabi haryanvi song",
 
     # ================= SINGER SPECIFIC - PUNJABI =================
     "satinder sartaaj song", "satinder sartaaj new song",
@@ -387,7 +409,6 @@ def search_random_song():
     return None, None, None, None
 
 async def get_latest_bot_message():
-    """Bot ke latest message ka text return kare (ya None)."""
     try:
         async for msg in pyro_app.get_chat_history(BOT_USERNAME, limit=1):
             if msg.text:
@@ -396,54 +417,22 @@ async def get_latest_bot_message():
         pass
     return None
 
-async def send_and_wait_with_retry(link, expected_video_id):
+async def wait_for_bot_reply_until_final(expected_video_id):
     """
-    Link bheje. Agar bot 5 sec tak koi response na de, to same link dobara bheje.
-    Max 3 retries. Agar response aa jaye to normal wait_for_bot_reply chalao.
+    Bot ke reply ka wait kare.
+    Returns:
+        True  -> Success / Already uploaded
+        False -> Failed / Invalid link
+        None  -> Stuck (koi change nahi UPLOADING_STUCK_SEC tak)
     """
-    global current_status
-
-    for attempt in range(1, MAX_RESEND_ATTEMPTS + 1):
-        # Link bhejo
-        ok = await send_to_bot(link)
-        if not ok:
-            print(f"[SEND] Failed to send (attempt {attempt})")
-            await asyncio.sleep(3)
-            continue
-
-        # Purana message reference (resend ke waqt compare karne ke liye)
-        prev_msg = await get_latest_bot_message()
-
-        # 5 sec tak wait — koi naya message aaya?
-        print(f"[WAIT] Attempt {attempt}: waiting {NO_RESPONSE_RETRY_SEC}s for bot response...")
-        await asyncio.sleep(NO_RESPONSE_RETRY_SEC)
-
-        current_msg = await get_latest_bot_message()
-
-        # Response aaya?
-        if current_msg is not None and current_msg != prev_msg:
-            # Bot ne kuch reply kiya — ab normal wait mode
-            print(f"[WAIT] Bot responded (attempt {attempt}), switching to normal wait...")
-            result = await wait_for_bot_reply(expected_video_id)
-            return result
-
-        # Koi response nahi aaya — resend
-        print(f"[RETRY] No response after {NO_RESPONSE_RETRY_SEC}s (attempt {attempt}), resending...")
-        current_status = f"RESEND {attempt}/{MAX_RESEND_ATTEMPTS} - {expected_video_id}"
-        await asyncio.sleep(2)
-
-    # Max retries ho gaye, phir bhi kuch nahi
-    print(f"[FAIL] No response after {MAX_RESEND_ATTEMPTS} attempts for {expected_video_id}")
-    return False
-
-async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
     start = time.time()
     last_activity = time.time()
     last_seen_text = None
+    last_change_time = time.time()
 
     await asyncio.sleep(1)
 
-    while time.time() - last_activity < timeout:
+    while time.time() - last_activity < REPLY_TIMEOUT:
         try:
             msgs = []
             async for msg in pyro_app.get_chat_history(BOT_USERNAME, limit=3):
@@ -454,10 +443,17 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
                 latest = msgs[0]
                 txt = latest.text.lower()
 
+                # Change detect
                 if latest.text != last_seen_text:
                     print(f"[BOT] {latest.text[:120]}")
                     last_seen_text = latest.text
                     last_activity = time.time()
+                    last_change_time = time.time()
+                else:
+                    # Same message - stuck check
+                    if time.time() - last_change_time > UPLOADING_STUCK_SEC:
+                        print(f"[STUCK] Same message for {UPLOADING_STUCK_SEC}s -> resend needed")
+                        return None
 
                 # ============ FINAL STATES ============
 
@@ -491,7 +487,7 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
 
         await asyncio.sleep(1)
 
-    print(f"[REPLY] Timeout for {expected_video_id}!")
+    print(f"[REPLY] Full timeout for {expected_video_id}!")
     return False
 
 async def send_to_bot(link):
@@ -501,6 +497,51 @@ async def send_to_bot(link):
     except Exception as e:
         print("Send error:", e)
         return False
+
+async def send_and_wait_with_retry(link, expected_video_id):
+    """
+    Link bheje. Agar bot stuck ho jaye (2 min no change) ya 5s no response,
+    to SAME link dobara bheje. Max MAX_RESEND_ATTEMPTS attempts.
+    Jab final state (Success/Already/Failed) mile tab hi return kare.
+    """
+    global current_status
+
+    for attempt in range(1, MAX_RESEND_ATTEMPTS + 1):
+        current_status = f"ATTEMPT {attempt}/{MAX_RESEND_ATTEMPTS} - {expected_video_id}"
+
+        ok = await send_to_bot(link)
+        if not ok:
+            print(f"[SEND] Failed (attempt {attempt})")
+            await asyncio.sleep(3)
+            continue
+
+        prev_msg = await get_latest_bot_message()
+        print(f"[WAIT] Attempt {attempt}: waiting {NO_RESPONSE_RETRY_SEC}s for response...")
+        await asyncio.sleep(NO_RESPONSE_RETRY_SEC)
+
+        current_msg = await get_latest_bot_message()
+
+        if current_msg is None or current_msg == prev_msg:
+            print(f"[RETRY] No response after {NO_RESPONSE_RETRY_SEC}s (attempt {attempt}), resending same link...")
+            await asyncio.sleep(2)
+            continue
+
+        # Bot ne respond kiya - wait for final
+        print(f"[WAIT] Bot responded, waiting for final state...")
+        result = await wait_for_bot_reply_until_final(expected_video_id)
+
+        if result is None:
+            # Stuck - same link resend
+            print(f"[STUCK] Attempt {attempt}: UPLOADING stuck, resending same link...")
+            await asyncio.sleep(2)
+            continue
+        elif result is True:
+            return True
+        else:
+            return False
+
+    print(f"[FAIL] Max attempts reached for {expected_video_id}")
+    return False
 
 async def searcher_loop():
     global loop_running, current_status, current_song, total_sent
