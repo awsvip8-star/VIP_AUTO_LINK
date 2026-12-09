@@ -21,10 +21,13 @@ MONGODB_URI = "mongodb+srv://nikilsaxena843_db_user:3gF2wyT4IjsFt0cY@vipbot.puv6
 DB_NAME = "VIP_SONG_LINK"
 COLLECTION_NAME = "sent_links"
 
-# ⬇️ Timeout badhaya: 30 min (bade songs ke liye)
 REPLY_TIMEOUT = 1800
 RESULTS_PER_QUERY = 20
 PANEL_PORT = 8080
+
+# ⬇️ NAYA: Duration filter (seconds mein)
+MIN_DURATION_SEC = 60       # 1 minute se chhota skip
+MAX_DURATION_SEC = 900      # 15 minute se bada skip
 
 # ==================== SEARCH QUERIES ====================
 SEARCH_QUERIES = [
@@ -389,6 +392,22 @@ def extract_video_id(url):
     m = re.search(r"(?:v=|youtu\.be/|/embed/|/shorts/)([0-9A-Za-z_-]{11})", url)
     return m.group(1) if m else None
 
+def parse_duration(duration_str):
+    """YouTube duration string (e.g. '3:45', '1:02:33') ko seconds mein convert kare."""
+    if not duration_str:
+        return None
+    try:
+        parts = duration_str.split(":")
+        parts = [int(p) for p in parts]
+        if len(parts) == 2:      # MM:SS
+            return parts[0] * 60 + parts[1]
+        elif len(parts) == 3:    # HH:MM:SS
+            return parts[0] * 3600 + parts[1] * 60 + parts[2]
+        else:
+            return None
+    except Exception:
+        return None
+
 async def db_check_and_insert(video_id, link, title, query):
     if sent_col is None:
         return False
@@ -406,19 +425,40 @@ async def db_check_and_insert(video_id, link, title, query):
     return False
 
 def search_random_song():
-    for _ in range(10):
+    """
+    Random query pick karke uske results mein se aisa video dhundo jiska
+    duration 1 min se zyada aur 15 min se kam ho.
+    """
+    for attempt in range(10):
         q = random.choice(SEARCH_QUERIES)
         try:
             vs = VideosSearch(q, limit=RESULTS_PER_QUERY)
             res = vs.result().get("result", [])
             if not res:
                 continue
-            v = random.choice(res)
+
+            # Duration filter lagao
+            filtered = []
+            for v in res:
+                dur_str = v.get("duration")
+                dur_sec = parse_duration(dur_str)
+                if dur_sec is None:
+                    continue
+                if MIN_DURATION_SEC <= dur_sec <= MAX_DURATION_SEC:
+                    filtered.append(v)
+
+            if not filtered:
+                print(f"[FILTER] Query '{q}' -> koi valid duration video nahi mila, retry...")
+                continue
+
+            v = random.choice(filtered)
             vid = v.get("id")
             if not vid:
                 continue
             link = f"https://youtu.be/{vid}"
             title = v.get("title", "")
+            dur_str = v.get("duration", "?")
+            print(f"[PICK] {vid} | {dur_str} | {title[:50]}")
             return q, link, vid, title
         except Exception as e:
             print("Search error:", e)
@@ -426,17 +466,10 @@ def search_random_song():
     return None, None, None, None
 
 async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
-    """
-    Bot ke reply ka wait kare.
-    - Sirf wahi reply accept kare jisme expected_video_id ho.
-    - "Uploading..." par timer reset (bot active hai).
-    - 30 min tak koi final reply na aaye to timeout.
-    """
     start = time.time()
     last_activity = time.time()
     last_seen_text = None
 
-    # bot ko process shuru karne ka time do
     await asyncio.sleep(3)
 
     while time.time() - last_activity < timeout:
@@ -450,44 +483,35 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
                 latest = msgs[0]
                 txt = latest.text.lower()
 
-                # Logging (sirf change par)
                 if latest.text != last_seen_text:
                     print(f"[BOT] {latest.text[:120]}")
                     last_seen_text = latest.text
-                    last_activity = time.time()  # activity mili
+                    last_activity = time.time()
 
-                # -------- Final states --------
                 if "success" in txt:
-                    # check karo ki wahi video ID hai
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] SUCCESS for {expected_video_id}")
                         return True
                     else:
-                        # purana success message - ignore
-                        print(f"[IGNORE] Success message but different/old video ID")
+                        print(f"[IGNORE] Success but different ID")
 
                 if "already uploaded" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] ALREADY UPLOADED for {expected_video_id}")
                         return True
                     else:
-                        print(f"[IGNORE] Already uploaded but different video ID")
+                        print(f"[IGNORE] Already uploaded but different ID")
 
                 if "error occurred" in txt:
-                    # error message mein bhi video ID ho sakti hai
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] ERROR for {expected_video_id}")
                         return False
                     else:
-                        print(f"[IGNORE] Error but different video ID")
+                        print(f"[IGNORE] Error but different ID")
 
                 if "invalid youtube link" in txt:
                     print(f"[REPLY] INVALID LINK")
                     return False
-
-                # -------- Intermediate (wait) --------
-                # "Uploading to MP3 Channel..." -> activity hai, wait
-                # "Processing started..." -> activity hai, wait
 
         except Exception as e:
             print("Reply check error:", e)
