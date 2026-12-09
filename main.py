@@ -30,6 +30,10 @@ PANEL_PORT = 8080
 MIN_DURATION_SEC = 60
 MAX_DURATION_SEC = 1200      # 20 minutes
 
+# ⬇️ NAYA: Retry settings
+NO_RESPONSE_RETRY_SEC = 5    # 5 second tak response na aaye to resend
+MAX_RESEND_ATTEMPTS = 3      # max 3 baar resend
+
 # ==================== SEARCH QUERIES (FOCUSED) ====================
 SEARCH_QUERIES = [
     # ================= BHOJPURI =================
@@ -382,6 +386,56 @@ def search_random_song():
             continue
     return None, None, None, None
 
+async def get_latest_bot_message():
+    """Bot ke latest message ka text return kare (ya None)."""
+    try:
+        async for msg in pyro_app.get_chat_history(BOT_USERNAME, limit=1):
+            if msg.text:
+                return msg.text
+    except Exception:
+        pass
+    return None
+
+async def send_and_wait_with_retry(link, expected_video_id):
+    """
+    Link bheje. Agar bot 5 sec tak koi response na de, to same link dobara bheje.
+    Max 3 retries. Agar response aa jaye to normal wait_for_bot_reply chalao.
+    """
+    global current_status
+
+    for attempt in range(1, MAX_RESEND_ATTEMPTS + 1):
+        # Link bhejo
+        ok = await send_to_bot(link)
+        if not ok:
+            print(f"[SEND] Failed to send (attempt {attempt})")
+            await asyncio.sleep(3)
+            continue
+
+        # Purana message reference (resend ke waqt compare karne ke liye)
+        prev_msg = await get_latest_bot_message()
+
+        # 5 sec tak wait — koi naya message aaya?
+        print(f"[WAIT] Attempt {attempt}: waiting {NO_RESPONSE_RETRY_SEC}s for bot response...")
+        await asyncio.sleep(NO_RESPONSE_RETRY_SEC)
+
+        current_msg = await get_latest_bot_message()
+
+        # Response aaya?
+        if current_msg is not None and current_msg != prev_msg:
+            # Bot ne kuch reply kiya — ab normal wait mode
+            print(f"[WAIT] Bot responded (attempt {attempt}), switching to normal wait...")
+            result = await wait_for_bot_reply(expected_video_id)
+            return result
+
+        # Koi response nahi aaya — resend
+        print(f"[RETRY] No response after {NO_RESPONSE_RETRY_SEC}s (attempt {attempt}), resending...")
+        current_status = f"RESEND {attempt}/{MAX_RESEND_ATTEMPTS} - {expected_video_id}"
+        await asyncio.sleep(2)
+
+    # Max retries ho gaye, phir bhi kuch nahi
+    print(f"[FAIL] No response after {MAX_RESEND_ATTEMPTS} attempts for {expected_video_id}")
+    return False
+
 async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
     start = time.time()
     last_activity = time.time()
@@ -465,13 +519,7 @@ async def searcher_loop():
 
             current_song = f"{title} ({vid})"
             current_status = f"SENDING {vid} TO BOT..."
-            ok = await send_to_bot(link)
-            if not ok:
-                await asyncio.sleep(5)
-                continue
-
-            current_status = f"WAITING FOR {vid}..."
-            result = await wait_for_bot_reply(vid)
+            result = await send_and_wait_with_retry(link, vid)
             if result:
                 total_sent += 1
                 current_status = f"SUCCESS {vid} - NEXT SONG"
