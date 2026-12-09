@@ -385,7 +385,7 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
     last_activity = time.time()
     last_seen_text = None
 
-    # ⬇️ Pehla wait 1 sec
+    # Pehla wait 1 sec
     await asyncio.sleep(1)
 
     while time.time() - last_activity < timeout:
@@ -404,35 +404,46 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
                     last_seen_text = latest.text
                     last_activity = time.time()
 
-                if "success" in txt:
+                # ============ FINAL STATES ============
+
+                # ✅ SUCCESSFULLY UPLOADED!
+                if "successfully uploaded" in txt or "success" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] SUCCESS for {expected_video_id}")
                         return True
                     else:
                         print(f"[IGNORE] Success but different ID")
 
-                if "already uploaded" in txt:
+                # ⚠️ ALREADY EXISTS
+                if "already exists" in txt or "already uploaded" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
-                        print(f"[REPLY] ALREADY UPLOADED for {expected_video_id}")
+                        print(f"[REPLY] ALREADY EXISTS for {expected_video_id}")
                         return True
                     else:
-                        print(f"[IGNORE] Already uploaded but different ID")
+                        print(f"[IGNORE] Already exists but different ID")
 
-                if "error occurred" in txt:
+                # ❌ FAILED!
+                if "failed" in txt or "error occurred" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
-                        print(f"[REPLY] ERROR for {expected_video_id}")
+                        print(f"[REPLY] FAILED for {expected_video_id}")
                         return False
                     else:
-                        print(f"[IGNORE] Error but different ID")
+                        print(f"[IGNORE] Failed but different ID")
 
-                if "invalid youtube link" in txt:
+                # ❌ INVALID LINK!
+                if "invalid link" in txt or "invalid youtube link" in txt:
                     print(f"[REPLY] INVALID LINK")
                     return False
+
+                # ============ INTERMEDIATE (WAIT) ============
+                # ⏳ ADDED TO QUEUE
+                # ⬇️ DOWNLOADING...
+                # 📤 UPLOADING TO CHANNEL...
+                # In sab par wait karta rahe
 
         except Exception as e:
             print("Reply check error:", e)
 
-        # ⬇️ 1 second polling
         await asyncio.sleep(1)
 
     print(f"[REPLY] Timeout for {expected_video_id}!")
