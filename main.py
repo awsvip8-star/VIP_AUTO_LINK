@@ -25,354 +25,275 @@ REPLY_TIMEOUT = 1800
 RESULTS_PER_QUERY = 20
 PANEL_PORT = 8080
 
-# ⬇️ NAYA: Duration filter (seconds mein)
-MIN_DURATION_SEC = 60       # 1 minute se chhota skip
-MAX_DURATION_SEC = 900      # 15 minute se bada skip
+MIN_DURATION_SEC = 60
+MAX_DURATION_SEC = 1200      # 20 minutes
 
-# ==================== SEARCH QUERIES ====================
+# ==================== SEARCH QUERIES (FOCUSED) ====================
 SEARCH_QUERIES = [
-    # ================= HINDI / BOLLYWOOD =================
-    "hindi song", "bollywood song", "hindi hit song", "bollywood hit song",
-    "hindi romantic song", "hindi sad song", "hindi party song",
-    "hindi old song", "old hindi song", "90s hindi song", "80s hindi song",
-    "70s hindi song", "60s hindi song", "hindi melody song", "hindi love song",
-    "hindi new song 2024", "hindi new song 2025", "hindi new song 2026",
-    "bollywood romantic song", "bollywood sad song", "bollywood dance song",
-    "bollywood item song", "bollywood classic song", "bollywood evergreen song",
-    "bollywood mashup", "bollywood remix", "bollywood lofi",
-    "hindi lofi song", "hindi chill song", "hindi workout song",
-    "hindi 90s hit song", "hindi 80s hit song", "hindi 70s hit song",
-    "hindi sad love song", "hindi romantic hits 2024",
-    "hindi romantic hits 2025", "bollywood top 10 song",
-    "bollywood top 20 song", "bollywood chartbuster",
-    "hindi trending song", "hindi viral song", "hindi reels song",
-    "instagram trending hindi song", "youtube trending hindi song",
-    "hindi superhit song", "hindi blockbuster song", "hindi popular song",
-    "hindi famous song", "hindi best song", "hindi top song",
-    "hindi new release song", "hindi latest song", "hindi fresh song",
-    "hindi melody hits", "hindi soft song", "hindi slow song",
-    "hindi fast song", "hindi upbeat song", "hindi energetic song",
-    "hindi motivational song", "hindi gym song", "hindi running song",
-    "hindi travel song", "hindi night song", "hindi morning song",
-    "hindi monsoon song", "hindi rain song", "hindi winter song",
-    "hindi summer song", "hindi valentine song", "hindi birthday song",
-    "hindi anniversary song", "hindi proposal song", "hindi crush song",
-    "hindi first love song", "hindi true love song", "hindi forever song",
-    "hindi breakup sad song", "hindi heartbreak sad song",
-    "hindi emotional sad song", "hindi crying song", "hindi alone song",
-    "hindi loneliness song", "hindi missing you song", "hindi yaad song",
-    "hindi dard song", "hindi tanha song", "hindi judaai song",
-    "hindi bewafa song", "hindi dhoka song", "hindi pyar song",
-    "hindi ishq song", "hindi mohabbat song", "hindi romance song",
+    # ================= BHOJPURI =================
+    "bhojpuri song", "bhojpuri hit song", "bhojpuri new song",
+    "bhojpuri dance song", "bhojpuri romantic song", "bhojpuri sad song",
+    "bhojpuri trending song", "bhojpuri viral song", "bhojpuri superhit song",
+    "bhojpuri blockbuster song", "bhojpuri party song",
+    "bhojpuri romantic hit song", "bhojpuri sad hit song",
+    "bhojpuri dj song", "bhojpuri remix song", "bhojpuri mashup",
+    "khesari lal song", "khesari lal new song", "khesari lal hit song",
+    "khesari lal yadav song", "khesari lal yadav hit song",
+    "pawan singh song", "pawan singh new song", "pawan singh hit song",
+    "nirahua song", "nirahua new song", "dinesh lal yadav nirahua song",
+    "bhojpuri gana", "bhojpuri video song", "bhojpuri item song",
+    "bhojpuri folk song", "bhojpuri birha", "bhojpuri kajri",
+
+    # ================= HARYANVI =================
+    "haryanvi song", "haryanvi hit song", "haryanvi new song",
+    "haryanvi dance song", "haryanvi romantic song", "haryanvi sad song",
+    "haryanvi trending song", "haryanvi viral song", "haryanvi superhit song",
+    "haryanvi new song 2024", "haryanvi new song 2025",
+    "haryanvi dj song", "haryanvi remix", "haryanvi mashup",
+    "ajay hooda song", "ajay hooda new song", "ajay hooda hit song",
+    "masoom sharma song", "masoom sharma new song", "masoom sharma hit song",
+    "mukesh sharma urlaniya song", "mukesh sharma urlaniya new song",
+    "mukesh sharma urlaniya hit song",
+    "gulzaar chhaniwala song", "gulzaar chhaniwala new song",
+    "gulzaar chhaniwala hit song",
+    "PS Polist song", "PS Polist", "PS Polist new song",
+    "sapna chaudhary song", "sapna chaudhary haryanvi song",
+    "renuka panwar song", "renuka panwar haryanvi song",
+
     # ================= PUNJABI =================
-    "punjabi song", "punjabi hit song", "punjabi romantic song",
-    "punjabi sad song", "punjabi new song", "punjabi old song",
-    "punjabi party song", "punjabi bhangra song", "punjabi folk song",
+    "punjabi song", "punjabi hit song", "punjabi new song",
+    "punjabi romantic song", "punjabi sad song", "punjabi party song",
+    "punjabi bhangra song", "punjabi dance song", "punjabi trending song",
+    "punjabi viral song", "punjabi superhit song", "punjabi blockbuster song",
     "punjabi lofi song", "punjabi mashup", "punjabi remix",
-    "punjabi trending song", "punjabi viral song", "punjabi top song",
-    "punjabi superhit song", "punjabi blockbuster song",
-    "punjabi dance song", "punjabi wedding song", "punjabi sangeet song",
-    "punjabi breakup song", "punjabi heartbreak song",
     "diljit dosanjh song", "diljit dosanjh new song",
     "diljit dosanjh romantic song", "diljit dosanjh sad song",
     "sidhu moose wala song", "sidhu moose wala new song",
     "sidhu moose wala old song", "sidhu moose wala hit song",
     "karan aujla song", "karan aujla new song", "karan aujla sad song",
-    "ap dhillon song", "ap dhillon new song", "ap dhillon romantic song",
+    "ap dhillon song", "ap dhillon new song",
     "guru randhawa song", "guru randhawa new song",
     "ammy virk song", "ammy virk new song",
     "b praak song", "b praak sad song", "b praak romantic song",
+    "b praak punjabi song", "b praak new song",
     "jassie gill song", "jassie gill new song",
     "harrdy sandhu song", "harrdy sandhu new song",
     "parmish verma song", "parmish verma new song",
-    "amrit maan song", "amrit maan new song",
-    "g sidhu song", "g sidhu new song",
     "shubh song", "shubh new song",
-    "cheema y song", "cheema y new song",
-    "gur sidhu song", "gur sidhu new song",
-    "badshah song", "badshah punjabi song",
-    "yo yo honey singh song", "honey singh punjabi song",
-    "raftaar song", "raftaar punjabi song",
-    "divine song", "divine rap song",
-    "emiway bantai song", "mc stan song",
-    "jordan sandhu song", "jordan sandhu new song",
-    "prem dhillon song", "prem dhillon new song",
-    "nimrat khaira song", "nimrat khaira new song",
-    "sunanda sharma song", "sunanda sharma new song",
-    "afsana khan song", "afsana khan new song",
-    "jenny johal song", "jenny johal new song",
-    "mankirt aulakh song", "mankirt aulakh new song",
+    "satinder sartaaj song", "satinder sartaaj new song",
+    "satinder sartaaj hit song",
     "babbu maan song", "babbu maan old song",
     "gurdas maan song", "gurdas maan old song",
-    "hans raj hans song", "hans raj hans old song",
-    "surjit bindrakhia song", "surjit bindrakhia old song",
-    "kulwinder billa song", "kulwinder billa old song",
     "amrinder gill song", "amrinder gill old song",
-    # ================= BHOJPURI =================
-    "bhojpuri song", "bhojpuri hit song", "bhojpuri new song",
-    "bhojpuri dance song", "bhojpuri romantic song", "bhojpuri sad song",
-    "khesari lal song", "khesari lal new song",
-    "pawan singh song", "pawan singh new song",
-    "nirahua song", "nirahua new song",
-    "bhojpuri gana", "bhojpuri video song", "bhojpuri item song",
-    "bhojpuri folk song", "bhojpuri birha", "bhojpuri kajri",
-    "bhojpuri trending song", "bhojpuri viral song",
-    "bhojpuri superhit song", "bhojpuri blockbuster song",
-    "bhojpuri wedding song", "bhojpuri party song",
-    "bhojpuri romantic hit song", "bhojpuri sad hit song",
-    "dinesh lal yadav nirahua song", "khesari lal yadav hit song",
-    "pawan singh hit song", "bhojpuri dj song",
-    "bhojpuri remix song", "bhojpuri mashup",
-    # ================= GULZAAR CHHANIWALA =================
-    "Sharaab Darling", "Gulzaar Chhaniwala song",
-    "Gulzaar Chhaniwala new song", "Gulzaar Chhaniwala hit song",
-    "Gulzaar Chhaniwala Sharaab Darling",
-    "Gulzaar Chhaniwala High Flow",
-    "Gulzaar Chhaniwala Daur",
-    "Gulzaar Chhaniwala Kala Maal",
-    "Gulzaar Chhaniwala Goli Chal Javegi",
-    "Gulzaar Chhaniwala Shishe Ki Umar",
-    "Gulzaar Chhaniwala Radhey Shyam Radhey",
-    "Gulzaar Chhaniwala Omveer Kehuawala",
-    "Gulzaar Chhaniwala all song",
-    "Gulzaar Chhaniwala mashup",
-    "Omveer Kehuawala song",
-    "PS Polist song", "PS Polist",
-    "Kala Maal song", "Goli Chal Javegi song",
-    "Shishe Ki Umar song", "High Flow song", "Daur song",
-    "Sharaab Darling song",
-    # ================= SINGER SPECIFIC (HINDI) =================
+    "daler mehndi song", "daler mehndi punjabi song",
+    "daler mehndi hit song",
+
+    # ================= BOLLYWOOD / HINDI =================
+    "bollywood song", "bollywood hit song", "bollywood new song",
+    "bollywood romantic song", "bollywood sad song", "bollywood dance song",
+    "bollywood party song", "bollywood item song", "bollywood classic song",
+    "bollywood evergreen song", "bollywood mashup", "bollywood remix",
+    "bollywood lofi", "bollywood top 10 song", "bollywood top 20 song",
+    "bollywood chartbuster", "bollywood superhit song",
+    "bollywood blockbuster song",
+    "hindi song", "hindi hit song", "hindi new song",
+    "hindi romantic song", "hindi sad song", "hindi party song",
+    "hindi old song", "hindi melody song", "hindi love song",
+    "hindi trending song", "hindi viral song", "hindi superhit song",
+    "hindi new song 2024", "hindi new song 2025", "hindi new song 2026",
+    "hindi lofi song", "hindi chill song", "hindi workout song",
+    "hindi motivational song", "hindi gym song",
     "arijit singh song", "arijit singh new song",
     "arijit singh sad song", "arijit singh romantic song",
     "atif aslam song", "atif aslam new song",
     "atif aslam romantic song", "atif aslam sad song",
     "sonu nigam song", "sonu nigam sad song", "sonu nigam old song",
     "kishore kumar song", "kishore kumar hit song",
-    "kishore kumar romantic song", "kishore kumar old song",
     "lata mangeshkar song", "lata mangeshkar hit song",
-    "lata mangeshkar old song", "lata mangeshkar bhajan",
-    "udit narayan song", "udit narayan hit song", "udit narayan old song",
+    "udit narayan song", "udit narayan hit song",
     "shreya ghoshal song", "shreya ghoshal romantic song",
-    "shreya ghoshal new song",
     "neha kakkar song", "neha kakkar new song",
-    "neha kakkar romantic song", "neha kakkar party song",
-    "alka yagnik song", "alka yagnik hit song", "alka yagnik old song",
-    "kumar sanu song", "kumar sanu hit song", "kumar sanu old song",
-    "asha bhosle song", "asha bhosle hit song", "asha bhosle old song",
-    "mohammed rafi song", "mohammed rafi hit song", "mohammed rafi old song",
-    "mukesh song", "mukesh old song", "mukesh hit song",
-    "jagjit singh ghazal", "jagjit singh song",
-    "armaan malik song", "armaan malik new song",
-    "armaan malik romantic song",
+    "kumar sanu song", "kumar sanu hit song",
+    "asha bhosle song", "asha bhosle hit song",
+    "mohammed rafi song", "mohammed rafi hit song",
+    "mukesh song", "mukesh old song",
     "jubin nautiyal song", "jubin nautiyal new song",
-    "jubin nautiyal romantic song",
     "darshan raval song", "darshan raval new song",
-    "sachet parampara song", "sachet parampara new song",
-    "shreya ghoshal romantic song",
-    "sonu nigam sad song",
-    "kishore kumar romantic song",
-    "arijit singh sad song",
-    "arijit singh romantic song",
-    "jubin nautiyal romantic song",
-    "kumar sanu hit song", "udit narayan hit song",
-    "alka yagnik hit song", "asha bhosle hit song",
-    "lata mangeshkar hit song", "mohammed rafi hit song",
-    "kishore kumar hit song",
-    "sonu nigam romantic song", "sonu nigam bhajan",
-    "shreya ghoshal sad song", "shreya ghoshal bhajan",
-    "neha kakkar sad song", "neha kakkar romantic song",
-    "jubin nautiyal sad song", "jubin nautiyal bhajan",
-    "darshan raval romantic song", "darshan raval sad song",
-    "armaan malik sad song", "armaan malik punjabi song",
-    "sachet tandon song", "parampara thakur song",
-    "b praak hindi song", "b praak bollywood song",
-    "palak muchhal song", "palak muchhal romantic song",
-    "tulsi kumar song", "tulsi kumar bhajan",
-    "shreya ghoshal bengali song", "shreya ghoshal tamil song",
-    # ================= NEW / RECENT ARTISTS (HINDI) =================
-    "anuv jain song", "anuv jain new song",
-    "prateek kuhad song", "prateek kuhad new song",
-    "ritviz song", "ritviz new song",
-    "nucleya song", "nucleya new song",
-    "divine hindi song", "divine new song",
-    "emiway bantai hindi song", "emiway bantai new song",
-    "mc stan hindi song", "mc stan new song",
-    "raftaar hindi song", "raftaar new song",
-    "badshah hindi song", "badshah new song",
-    "yo yo honey singh hindi song", "honey singh new song",
+    "armaan malik song", "armaan malik new song",
+    "sachet parampara song", "sachet tandon song",
+    "palak muchhal song", "tulsi kumar song",
+
+    # ================= HONEY SINGH / BADSHAH / RAP =================
+    "yo yo honey singh song", "honey singh song", "honey singh new song",
+    "honey singh punjabi song", "honey singh hindi song",
+    "honey singh hit song", "honey singh old song",
+    "badshah song", "badshah new song", "badshah hindi song",
+    "badshah punjabi song", "badshah hit song",
+    "raftaar song", "raftaar new song", "raftaar hindi song",
+    "divine song", "divine rap song", "divine hindi song",
+    "emiway bantai song", "emiway bantai new song",
+    "mc stan song", "mc stan new song",
     "king song", "king new song",
-    "krsna song", "krsna new song",
-    "ikky song", "ikky new song",
-    "prabh deep song", "prabh deep new song",
-    "seedhe maut song", "seedhe maut new song",
-    "smoke song", "smoke new song",
-    "calm song", "calm new song",
-    "encore song", "encore new song",
-    "ab 17 song", "ab 17 new song",
-    "dino james song", "dino james new song",
-    "gully gang song", "gully gang new song",
-    "gully boy song", "gully boy new song",
-    # ================= MOOD BASED =================
-    "breakup song", "love song hindi", "dance song hindi",
-    "emotional song hindi", "friendship song hindi",
-    "sad song hindi", "evergreen hindi song", "romantic hits",
-    "heartbreak song hindi", "motivational song hindi",
-    "study song hindi", "sleep song hindi", "chill hindi song",
-    "relaxing hindi song", "travel song hindi", "road trip song hindi",
-    "party song hindi", "wedding song hindi", "sangeet song hindi",
-    "hindi breakup sad song", "hindi sad love song",
-    "hindi emotional song", "hindi heartbreak song",
-    "hindi friendship song", "hindi motivational song",
-    "hindi study song", "hindi sleep song", "hindi chill song",
-    "hindi relaxing song", "hindi travel song", "hindi road trip song",
-    "hindi party song", "hindi wedding song", "hindi sangeet song",
-    "hindi happy song", "hindi fun song", "hindi enjoy song",
-    "hindi masti song", "hindi dhamaka song", "hindi full power song",
-    "hindi gym song", "hindi workout song", "hindi running song",
-    "hindi yoga song", "hindi meditation song", "hindi spa song",
-    "hindi calm song", "hindi peaceful song", "hindi soft song",
-    "hindi slow song", "hindi lofi song", "hindi chill song",
-    "hindi night song", "hindi morning song", "hindi evening song",
-    "hindi monsoon song", "hindi rain song", "hindi winter song",
-    "hindi summer song", "hindi spring song", "hindi autumn song",
-    "hindi valentine song", "hindi birthday song",
-    "hindi anniversary song", "hindi proposal song",
-    "hindi crush song", "hindi first love song",
+    "krsna song", "seedhe maut song",
+    "dino james song", "gully gang song",
+
+    # ================= GANGSTER SONGS =================
+    "gangster song", "gangster song hindi", "gangster song punjabi",
+    "gangster rap song", "gangster rap hindi", "gangster rap punjabi",
+    "desi gangster song", "indian gangster song",
+    "gangster attitude song", "gangster dialogue song",
+    "gangster bgm song", "gangster rap new song",
+    "sidhu moose wala gangster song", "sidhu moose wala gangster rap",
+    "gulzaar chhaniwala gangster song",
+
+    # ================= LOVE SONGS =================
+    "love song", "love song hindi", "love song punjabi",
+    "love song bhojpuri", "hindi love song", "punjabi love song",
+    "romantic song", "romantic song hindi", "romantic song punjabi",
+    "romantic hits", "romantic love song", "hindi romantic hits 2024",
+    "hindi romantic hits 2025", "punjabi romantic hits",
+    "hindi love song new", "punjabi love song new",
+    "hindi pyar song", "hindi ishq song", "hindi mohabbat song",
+    "hindi romance song", "hindi crush song", "hindi first love song",
     "hindi true love song", "hindi forever song",
+
+    # ================= SAD / BREAKUP SONGS =================
+    "sad song", "sad song hindi", "sad song punjabi", "sad song bhojpuri",
+    "hindi sad song", "punjabi sad song", "breakup song",
+    "breakup song hindi", "breakup song punjabi",
+    "heartbreak song", "heartbreak song hindi", "heartbreak song punjabi",
     "hindi breakup sad song", "hindi heartbreak sad song",
     "hindi emotional sad song", "hindi crying song",
     "hindi alone song", "hindi loneliness song",
     "hindi missing you song", "hindi yaad song",
     "hindi dard song", "hindi tanha song", "hindi judaai song",
-    "hindi bewafa song", "hindi dhoka song", "hindi pyar song",
-    "hindi ishq song", "hindi mohabbat song", "hindi romance song",
-    # ================= REGIONAL =================
-    "haryanvi song", "rajasthani song", "marathi song",
-    "tamil song", "telugu song", "kannada song", "malayalam song",
-    "assamese song", "bengali song", "gujarati song",
-    "odia song", "urdu song", "nepali song",
-    "haryanvi new song", "marathi romantic song", "tamil hit song",
-    "telugu hit song", "bengali romantic song", "gujarati garba song",
-    "rajasthani folk song", "assamese bihu song", "odia bhajan",
-    "kannada romantic song", "malayalam melody song",
-    "haryanvi hit song", "haryanvi new song 2024",
-    "haryanvi new song 2025", "haryanvi dance song",
-    "haryanvi romantic song", "haryanvi sad song",
-    "rajasthani hit song", "rajasthani new song",
-    "rajasthani dance song", "rajasthani romantic song",
-    "marathi hit song", "marathi new song",
-    "marathi dance song", "marathi sad song",
-    "tamil new song", "tamil dance song", "tamil romantic song",
-    "tamil sad song", "tamil melody song",
-    "telugu new song", "telugu dance song", "telugu romantic song",
-    "telugu sad song", "telugu melody song",
-    "kannada new song", "kannada dance song", "kannada sad song",
-    "malayalam new song", "malayalam dance song", "malayalam sad song",
-    "assamese new song", "assamese dance song", "assamese sad song",
-    "bengali new song", "bengali dance song", "bengali sad song",
-    "gujarati new song", "gujarati dance song", "gujarati sad song",
-    "odia new song", "odia dance song", "odia sad song",
-    "urdu new song", "urdu ghazal", "urdu sad song",
-    "nepali new song", "nepali dance song", "nepali sad song",
-    "bengali kirtan", "bengali bhajan", "tamil devotional song",
-    "telugu devotional song", "kannada devotional song",
-    "malayalam devotional song", "gujarati bhajan",
-    "marathi bhajan", "haryanvi bhajan", "rajasthani bhajan",
-    # ================= DEVOTIONAL / BHAJAN =================
-    "indian classical song", "sufi song", "qawwali song",
-    "bhajan song", "devotional song hindi", "hanuman bhajan",
-    "shiv bhajan", "krishna bhajan", "gurbani shabad",
-    "durga bhajan", "ganesh bhajan", "lakshmi bhajan",
-    "sai baba bhajan", "radha krishna bhajan", "ram bhajan",
-    "shirdi sai bhajan", "mata bhajan", "navratri bhajan",
-    "krishan bhajan", "Krishna Radha song", "Navratri song",
-    "Ram song", "Radha Krishna sad song", "Radha Krishna song",
-    "radha krishna romantic song", "krishna flute bhajan",
-    "hanuman chalisa", "shiv tandav", "durga aarti",
-    "ganesh aarti", "lakshmi aarti", "sai aarti",
-    "om namah shivaya", "hare krishna kirtan",
-    "radhe radhe song", "ram siya ram song",
-    "hanuman bhajan new", "hanuman bhajan old",
-    "shiv bhajan new", "shiv bhajan old",
-    "krishna bhajan new", "krishna bhajan old",
-    "durga bhajan new", "durga bhajan old",
-    "ganesh bhajan new", "ganesh bhajan old",
-    "lakshmi bhajan new", "lakshmi bhajan old",
-    "sai baba bhajan new", "sai baba bhajan old",
-    "radha krishna bhajan new", "radha krishna bhajan old",
-    "ram bhajan new", "ram bhajan old",
-    "shirdi sai bhajan new", "shirdi sai bhajan old",
-    "mata bhajan new", "mata bhajan old",
+    "hindi bewafa song", "hindi dhoka song",
+    "punjabi breakup song", "punjabi heartbreak song",
+
+    # ================= KALI MATA / KALIKA MATA =================
+    "kali mata song", "kali mata bhajan", "kali mata aarti",
+    "kali mata new song", "kali mata hit song",
+    "kalika mata song", "kalika mata bhajan", "kalika mata aarti",
+    "kalika mata new song", "kalika mata hit song",
+    "maa kali song", "maa kali bhajan", "maa kali aarti",
+    "kali maa song", "kali maa bhajan", "kali maa aarti",
+    "mahakali song", "mahakali bhajan", "mahakali aarti",
+    "mata ji ki aarti", "mata ji bhajan", "mata bhajan",
+    "durga maa song", "durga maa bhajan", "durga maa aarti",
+    "durga bhajan", "durga aarti", "durga chalisa",
+    "navratri song", "navratri bhajan", "navratri aarti",
+    "navratri new song", "navratri hit song",
     "navratri bhajan new", "navratri bhajan old",
-    "hanuman chalisa new", "hanuman chalisa old",
-    "shiv tandav new", "shiv tandav old",
+    "durga bhajan new", "durga bhajan old",
     "durga aarti new", "durga aarti old",
-    "ganesh aarti new", "ganesh aarti old",
-    "lakshmi aarti new", "lakshmi aarti old",
-    "sai aarti new", "sai aarti old",
-    "om namah shivaya new", "om namah shivaya old",
-    "hare krishna kirtan new", "hare krishna kirtan old",
+
+    # ================= HANUMAN BHAJAN / SONG =================
+    "hanuman bhajan", "hanuman song", "hanuman aarti",
+    "hanuman chalisa", "hanuman chalisa new", "hanuman chalisa old",
+    "hanuman bhajan new", "hanuman bhajan old",
+    "bajrang baan", "hanuman ashtak", "sunder kand",
+    "hanuman ji ki aarti", "hanuman ji bhajan",
+    "jai shri ram song", "jai hanuman song",
+    "hanuman bhajan hit", "hanuman bhajan popular",
+
+    # ================= KRISHNA / RADHA KRISHNA =================
+    "krishna bhajan", "krishna song", "krishna aarti",
+    "krishna bhajan new", "krishna bhajan old",
+    "krishna ji ki aarti", "krishna ji bhajan",
+    "radha krishna song", "radha krishna bhajan",
+    "radha krishna new song", "radha krishna old song",
+    "radha krishna romantic song", "radha krishna sad song",
+    "radha krishna bhajan new", "radha krishna bhajan old",
+    "krishna flute bhajan", "radhe radhe song",
     "radhe radhe song new", "radhe radhe song old",
+    "hare krishna kirtan", "hare krishna kirtan new",
+    "krishan bhajan", "krishna chalisa",
+
+    # ================= GANESH / GANPATI =================
+    "ganesh song", "ganesh bhajan", "ganesh aarti",
+    "ganesh bhajan new", "ganesh bhajan old",
+    "ganesh aarti new", "ganesh aarti old",
+    "ganesh ji ki aarti", "ganesh ji bhajan",
+    "ganesh chalisa", "ganpati song", "ganpati bhajan",
+    "ganpati aarti", "ganpati new song", "ganpati hit song",
+    "ganpati bappa song", "ganpati bappa bhajan",
+    "ganpati bappa morya song",
+
+    # ================= RAM JI KE BHAJAN =================
+    "ram bhajan", "ram song", "ram aarti",
+    "ram bhajan new", "ram bhajan old",
+    "ram ji ke bhajan", "ram ji bhajan", "ram ji ki aarti",
+    "jai shri ram song", "ram siya ram song",
     "ram siya ram song new", "ram siya ram song old",
-    "hanuman ji ki aarti", "shiv ji ki aarti",
-    "krishna ji ki aarti", "durga ji ki aarti",
-    "ganesh ji ki aarti", "lakshmi ji ki aarti",
-    "sai ji ki aarti", "mata ji ki aarti",
+    "ram chalisa", "sunder kand", "ramayan bhajan",
+
+    # ================= SHIV BHAJAN =================
+    "shiv bhajan", "shiv song", "shiv aarti",
+    "shiv bhajan new", "shiv bhajan old",
+    "shiv tandav", "shiv tandav new", "shiv tandav old",
+    "shiv chalisa", "shiv ji ki aarti", "shiv ji bhajan",
+    "om namah shivaya", "om namah shivaya new", "om namah shivaya old",
+    "bhole baba song", "bhole baba bhajan",
+
+    # ================= SAI BABA / OTHER BHAJAN =================
+    "sai baba bhajan", "sai baba bhajan new", "sai baba bhajan old",
+    "sai aarti", "sai aarti new", "sai aarti old",
+    "sai chalisa", "shirdi sai bhajan",
+    "lakshmi bhajan", "lakshmi aarti", "lakshmi chalisa",
     "om jai jagdish hare", "om jai laxmi mata",
     "om jai shiv omkara", "om jai jagdish hare aarti",
-    "sunder kand", "bajrang baan", "hanuman ashtak",
-    "shiv chalisa", "durga chalisa", "ganesh chalisa",
-    "lakshmi chalisa", "sai chalisa", "ram chalisa",
-    "krishna chalisa", "mata chalisa",
-    # ================= INDIE / POP / RAP =================
-    "indian pop song", "indie hindi song", "hindi indie music",
-    "hindi remix song", "hindi dj song",
-    "90s bollywood song", "2000s hindi song", "2010s hindi song",
-    "hindi cover song", "hindi unplugged song", "acoustic hindi song",
-    "hindi rap song", "indian rap song", "desi hip hop",
-    "hindi instrumental", "sitar instrumental", "flute instrumental",
-    "tabla instrumental", "santoor instrumental",
-    "indian pop new song", "indian pop hit song",
-    "indie hindi new song", "indie hindi hit song",
-    "hindi indie music new", "hindi indie music hit",
-    "hindi remix new", "hindi remix hit",
-    "hindi dj new", "hindi dj hit",
-    "hindi cover new", "hindi cover hit",
-    "hindi unplugged new", "hindi unplugged hit",
-    "acoustic hindi new", "acoustic hindi hit",
-    "hindi rap new", "hindi rap hit",
-    "indian rap new", "indian rap hit",
-    "desi hip hop new", "desi hip hop hit",
-    "hindi instrumental new", "hindi instrumental hit",
-    "sitar instrumental new", "sitar instrumental hit",
-    "flute instrumental new", "flute instrumental hit",
-    "tabla instrumental new", "tabla instrumental hit",
-    "santoor instrumental new", "santoor instrumental hit",
-    # ================= INTERNATIONAL =================
-    "english pop song", "english romantic song", "english sad song",
-    "english party song", "english old song", "english new song 2025",
-    "ed sheeran song", "justin bieber song", "taylor swift song",
-    "weeknd song", "drake song", "billie eilish song",
-    "korean song", "kpop song", "bts song", "blackpink song",
-    "spanish song", "arabic song", "turkish song",
-    "english pop new song", "english pop hit song",
-    "english romantic new song", "english romantic hit song",
-    "english sad new song", "english sad hit song",
-    "english party new song", "english party hit song",
-    "english old new song", "english old hit song",
-    "ed sheeran new song", "ed sheeran hit song",
-    "justin bieber new song", "justin bieber hit song",
-    "taylor swift new song", "taylor swift hit song",
-    "weeknd new song", "weeknd hit song",
-    "drake new song", "drake hit song",
-    "billie eilish new song", "billie eilish hit song",
-    "korean new song", "korean hit song",
-    "kpop new song", "kpop hit song",
-    "bts new song", "bts hit song",
-    "blackpink new song", "blackpink hit song",
-    "spanish new song", "spanish hit song",
-    "arabic new song", "arabic hit song",
-    "turkish new song", "turkish hit song",
+
+    # ================= SINGER SPECIFIC - BHAJAN =================
+    "lakhbir singh lakha song", "lakhbir singh lakha bhajan",
+    "lakhbir singh lakha new song", "lakhbir singh lakha hit song",
+    "rajan ji maharaj song", "rajan ji maharaj bhajan",
+    "rajan ji maharaj new song", "rajan ji maharaj hit song",
+    "sadhvi purnima ji song", "sadhvi purnima ji bhajan",
+    "sadhvi purnima ji new song", "sadhvi purnima ji hit song",
+    "anup jalota bhajan", "anup jalota song",
+    "gulshan kumar bhajan", "gulshan kumar song",
+    "hariharan bhajan", "hariharan song",
+    "suresh wadkar bhajan", "suresh wadkar song",
+
+    # ================= SINGER SPECIFIC - HARYANVI / BHOJPURI =================
+    "ajay hooda song", "ajay hooda new song", "ajay hooda hit song",
+    "masoom sharma song", "masoom sharma new song",
+    "mukesh sharma urlaniya song", "mukesh sharma urlaniya new song",
+    "gulzaar chhaniwala song", "gulzaar chhaniwala new song",
+    "khesari lal song", "khesari lal new song",
+    "pawan singh song", "pawan singh new song",
+    "nirahua song", "nirahua new song",
+    "PS Polist song", "PS Polist new song",
+    "renuka panwar song", "sapna chaudhary song",
+
+    # ================= SINGER SPECIFIC - PUNJABI =================
+    "satinder sartaaj song", "satinder sartaaj new song",
+    "satinder sartaaj hit song", "satinder sartaaj bhajan",
+    "daler mehndi song", "daler mehndi new song",
+    "daler mehndi hit song", "daler mehndi punjabi song",
+    "diljit dosanjh song", "diljit dosanjh new song",
+    "sidhu moose wala song", "sidhu moose wala new song",
+    "b praak song", "b praak new song",
+    "ammy virk song", "ammy virk new song",
+    "babbu maan song", "babbu maan old song",
+    "gurdas maan song", "gurdas maan old song",
+
+    # ================= SINGER SPECIFIC - HINDI =================
+    "arijit singh song", "arijit singh new song",
+    "atif aslam song", "atif aslam new song",
+    "sonu nigam song", "sonu nigam old song",
+    "kishore kumar song", "kishore kumar hit song",
+    "lata mangeshkar song", "lata mangeshkar hit song",
+    "udit narayan song", "udit narayan hit song",
+    "kumar sanu song", "kumar sanu hit song",
+    "asha bhosle song", "asha bhosle hit song",
+    "mohammed rafi song", "mohammed rafi hit song",
+    "mukesh song", "mukesh old song",
+    "jubin nautiyal song", "jubin nautiyal new song",
+    "darshan raval song", "darshan raval new song",
+    "armaan malik song", "armaan malik new song",
+    "neha kakkar song", "neha kakkar new song",
+    "shreya ghoshal song", "shreya ghoshal romantic song",
 ]
 
 # ==================== GLOBALS ====================
@@ -393,15 +314,14 @@ def extract_video_id(url):
     return m.group(1) if m else None
 
 def parse_duration(duration_str):
-    """YouTube duration string (e.g. '3:45', '1:02:33') ko seconds mein convert kare."""
     if not duration_str:
         return None
     try:
         parts = duration_str.split(":")
         parts = [int(p) for p in parts]
-        if len(parts) == 2:      # MM:SS
+        if len(parts) == 2:
             return parts[0] * 60 + parts[1]
-        elif len(parts) == 3:    # HH:MM:SS
+        elif len(parts) == 3:
             return parts[0] * 3600 + parts[1] * 60 + parts[2]
         else:
             return None
@@ -425,10 +345,6 @@ async def db_check_and_insert(video_id, link, title, query):
     return False
 
 def search_random_song():
-    """
-    Random query pick karke uske results mein se aisa video dhundo jiska
-    duration 1 min se zyada aur 15 min se kam ho.
-    """
     for attempt in range(10):
         q = random.choice(SEARCH_QUERIES)
         try:
@@ -437,7 +353,6 @@ def search_random_song():
             if not res:
                 continue
 
-            # Duration filter lagao
             filtered = []
             for v in res:
                 dur_str = v.get("duration")
@@ -448,7 +363,7 @@ def search_random_song():
                     filtered.append(v)
 
             if not filtered:
-                print(f"[FILTER] Query '{q}' -> koi valid duration video nahi mila, retry...")
+                print(f"[FILTER] Query '{q}' -> koi valid duration video nahi, retry...")
                 continue
 
             v = random.choice(filtered)
@@ -470,7 +385,8 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
     last_activity = time.time()
     last_seen_text = None
 
-    await asyncio.sleep(3)
+    # ⬇️ Pehla wait 1 sec
+    await asyncio.sleep(1)
 
     while time.time() - last_activity < timeout:
         try:
@@ -516,7 +432,8 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
         except Exception as e:
             print("Reply check error:", e)
 
-        await asyncio.sleep(3)
+        # ⬇️ 1 second polling
+        await asyncio.sleep(1)
 
     print(f"[REPLY] Timeout for {expected_video_id}!")
     return False
