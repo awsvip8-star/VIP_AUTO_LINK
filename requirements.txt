@@ -2,4 +2,4 @@ flask
 pyrogram
 tgcrypto
 motor
-youtubesearchpython
+yt-search-python
