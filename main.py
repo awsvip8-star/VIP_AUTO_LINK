@@ -21,7 +21,8 @@ MONGODB_URI = "mongodb+srv://nikilsaxena843_db_user:3gF2wyT4IjsFt0cY@vipbot.puv6
 DB_NAME = "VIP_SONG_LINK"
 COLLECTION_NAME = "sent_links"
 
-REPLY_TIMEOUT = 600
+# ⬇️ Timeout badhaya: 30 min (bade songs ke liye)
+REPLY_TIMEOUT = 1800
 RESULTS_PER_QUERY = 20
 PANEL_PORT = 8080
 
@@ -424,31 +425,76 @@ def search_random_song():
             continue
     return None, None, None, None
 
-async def wait_for_bot_reply(timeout=REPLY_TIMEOUT):
+async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
+    """
+    Bot ke reply ka wait kare.
+    - Sirf wahi reply accept kare jisme expected_video_id ho.
+    - "Uploading..." par timer reset (bot active hai).
+    - 30 min tak koi final reply na aaye to timeout.
+    """
     start = time.time()
-    last_id = None
+    last_activity = time.time()
+    last_seen_text = None
 
-    await asyncio.sleep(2)
+    # bot ko process shuru karne ka time do
+    await asyncio.sleep(3)
 
-    while time.time() - start < timeout:
+    while time.time() - last_activity < timeout:
         try:
-            async for msg in pyro_app.get_chat_history(BOT_USERNAME, limit=5):
-                if not msg.text:
-                    continue
-                if last_id is None:
-                    last_id = msg.id
-                    continue
-                if msg.id == last_id:
-                    continue
+            msgs = []
+            async for msg in pyro_app.get_chat_history(BOT_USERNAME, limit=3):
+                if msg.text:
+                    msgs.append(msg)
 
-                txt = msg.text.lower()
-                if "success" in txt or "already uploaded" in txt:
-                    return True
-                if "error occurred" in txt or "invalid youtube link" in txt:
+            if msgs:
+                latest = msgs[0]
+                txt = latest.text.lower()
+
+                # Logging (sirf change par)
+                if latest.text != last_seen_text:
+                    print(f"[BOT] {latest.text[:120]}")
+                    last_seen_text = latest.text
+                    last_activity = time.time()  # activity mili
+
+                # -------- Final states --------
+                if "success" in txt:
+                    # check karo ki wahi video ID hai
+                    if expected_video_id and expected_video_id.lower() in txt:
+                        print(f"[REPLY] SUCCESS for {expected_video_id}")
+                        return True
+                    else:
+                        # purana success message - ignore
+                        print(f"[IGNORE] Success message but different/old video ID")
+
+                if "already uploaded" in txt:
+                    if expected_video_id and expected_video_id.lower() in txt:
+                        print(f"[REPLY] ALREADY UPLOADED for {expected_video_id}")
+                        return True
+                    else:
+                        print(f"[IGNORE] Already uploaded but different video ID")
+
+                if "error occurred" in txt:
+                    # error message mein bhi video ID ho sakti hai
+                    if expected_video_id and expected_video_id.lower() in txt:
+                        print(f"[REPLY] ERROR for {expected_video_id}")
+                        return False
+                    else:
+                        print(f"[IGNORE] Error but different video ID")
+
+                if "invalid youtube link" in txt:
+                    print(f"[REPLY] INVALID LINK")
                     return False
+
+                # -------- Intermediate (wait) --------
+                # "Uploading to MP3 Channel..." -> activity hai, wait
+                # "Processing started..." -> activity hai, wait
+
         except Exception as e:
             print("Reply check error:", e)
-        await asyncio.sleep(2)
+
+        await asyncio.sleep(3)
+
+    print(f"[REPLY] Timeout for {expected_video_id}!")
     return False
 
 async def send_to_bot(link):
@@ -475,19 +521,19 @@ async def searcher_loop():
                 continue
 
             current_song = f"{title} ({vid})"
-            current_status = "SENDING TO BOT..."
+            current_status = f"SENDING {vid} TO BOT..."
             ok = await send_to_bot(link)
             if not ok:
                 await asyncio.sleep(5)
                 continue
 
-            current_status = "WAITING FOR BOT REPLY..."
-            result = await wait_for_bot_reply()
+            current_status = f"WAITING FOR {vid}..."
+            result = await wait_for_bot_reply(vid)
             if result:
                 total_sent += 1
-                current_status = "SUCCESS - NEXT SONG"
+                current_status = f"SUCCESS {vid} - NEXT SONG"
             else:
-                current_status = "NO REPLY / ERROR - NEXT SONG"
+                current_status = f"TIMEOUT/ERROR {vid} - NEXT SONG"
             current_song = "-"
             await asyncio.sleep(3)
 
