@@ -15,7 +15,9 @@ BOT_USERNAME = "VIP_SONG_TEST_BOT"
 
 API_ID = 30739551
 API_HASH = "275fc5794aa002123b405b27aa74afbe"
-STRING_SESSION = "AQHVDF8AfPQNJUAkDxSiklf6xitekWdQMYikUbmwnzOx4DozD3i9vdfPQfFeh9Rufdfc5TxwmOPNLMB0zOGZGyXjm49e9WoZSXsSKYk474ICR92dSs6CbaNSaUgGpGqSL3xYF81IBTe2jlSuxje4bftyNb2Ag92gmbWlk8X6lmZs1_x2fqmfA8KR0RNwjNjBD93tGelAdSzN9PsEhw9IlhJ54tA7zI8EZ4-r7a8JHG6NxHGy_dcVsBGy6tVkRs_ouB1cCjj7-ErFZ4LpKrJf5k2OzaQZJectQ2wVpFImziLQlWU_vxsKGSbaB3TSngK_2MmZeF2WmURfResZhuJwkDURQvEfzQAAAAHWrqbwAA"
+
+# ✅ NAYA STRING SESSION
+STRING_SESSION = "AQHVDF8AThNiNxkuMc1lHOtn7Zz2dJI30uWJJ_THljo578M5tL6dnYmlvNugyj2Vr5yODRdqxNxGSMacKGAVrUO7cPWW1GAcWrtbhSmQh2QjPt4s2c1B1hic5VJ40Puc4zc2sq_ErglSA6bJZh6kjem3wPSBCkZVukt8iD-7EdfBdLi5f3brSpz5w5M5gLudK_IPoOLNmhTEvO44tNLZYCOZuRYnbXBWlco0Soq3HfJSryAYlSrdJ-qcl5BTegzBeTczGrLzQ4Z6N2ghVYrCuiVYwLCn6rcNDLU7u0TClqn6_Q2Smwi4fNCkZbARQ5j9NR1sPPS20spNFrmxmXwMOZq9zqtI6wAAAAHWrqbwAA"
 
 MONGODB_URI = "mongodb+srv://nikilsaxena843_db_user:3gF2wyT4IjsFt0cY@vipbot.puv6gfk.mongodb.net/?appName=vipbot"
 DB_NAME = "VIP_SONG_LINK"
@@ -385,7 +387,6 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
     last_activity = time.time()
     last_seen_text = None
 
-    # Pehla wait 1 sec
     await asyncio.sleep(1)
 
     while time.time() - last_activity < timeout:
@@ -406,7 +407,6 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
 
                 # ============ FINAL STATES ============
 
-                # ✅ SUCCESSFULLY UPLOADED!
                 if "successfully uploaded" in txt or "success" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] SUCCESS for {expected_video_id}")
@@ -414,7 +414,6 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
                     else:
                         print(f"[IGNORE] Success but different ID")
 
-                # ⚠️ ALREADY EXISTS
                 if "already exists" in txt or "already uploaded" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] ALREADY EXISTS for {expected_video_id}")
@@ -422,7 +421,6 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
                     else:
                         print(f"[IGNORE] Already exists but different ID")
 
-                # ❌ FAILED!
                 if "failed" in txt or "error occurred" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] FAILED for {expected_video_id}")
@@ -430,16 +428,9 @@ async def wait_for_bot_reply(expected_video_id, timeout=REPLY_TIMEOUT):
                     else:
                         print(f"[IGNORE] Failed but different ID")
 
-                # ❌ INVALID LINK!
                 if "invalid link" in txt or "invalid youtube link" in txt:
                     print(f"[REPLY] INVALID LINK")
                     return False
-
-                # ============ INTERMEDIATE (WAIT) ============
-                # ⏳ ADDED TO QUEUE
-                # ⬇️ DOWNLOADING...
-                # 📤 UPLOADING TO CHANNEL...
-                # In sab par wait karta rahe
 
         except Exception as e:
             print("Reply check error:", e)
