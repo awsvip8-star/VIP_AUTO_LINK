@@ -8,7 +8,7 @@ import threading
 from flask import Flask, redirect, render_template_string
 from pyrogram import Client as PyroClient
 from motor.motor_asyncio import AsyncIOMotorClient
-from youtubesearchpython import VideosSearch
+from youtubesearchpython import CustomSearch, VideoSortOrder, VideosSearch
 
 # ==================== HARDCODED CONFIG ====================
 BOT_USERNAME = "VIP_SONG_TEST_BOT"
@@ -29,6 +29,9 @@ PANEL_PORT = 8080
 MIN_DURATION_SEC = 60
 MAX_DURATION_SEC = 1200
 
+# ==================== VIEW FILTER ====================
+MIN_VIEWS = 10000   # 10k se kam views wale videos skip
+
 # ==================== RETRY SETTINGS ====================
 NO_RESPONSE_RETRY_SEC = 5
 UPLOADING_STUCK_SEC = 120
@@ -36,7 +39,6 @@ MAX_RESEND_ATTEMPTS = 5
 
 # ==================== SEARCH QUERIES ====================
 SEARCH_QUERIES = [
-    # ================= BHOJPURI =================
     "bhojpuri song", "bhojpuri hit song", "bhojpuri new song",
     "bhojpuri dance song", "bhojpuri romantic song", "bhojpuri sad song",
     "bhojpuri trending song", "bhojpuri viral song", "bhojpuri superhit song",
@@ -49,8 +51,6 @@ SEARCH_QUERIES = [
     "nirahua song", "nirahua new song", "dinesh lal yadav nirahua song",
     "bhojpuri gana", "bhojpuri video song", "bhojpuri item song",
     "bhojpuri folk song", "bhojpuri birha", "bhojpuri kajri",
-
-    # ================= HARYANVI =================
     "haryanvi song", "haryanvi hit song", "haryanvi new song",
     "haryanvi dance song", "haryanvi romantic song", "haryanvi sad song",
     "haryanvi trending song", "haryanvi viral song", "haryanvi superhit song",
@@ -68,8 +68,6 @@ SEARCH_QUERIES = [
     "renuka panwar song", "renuka panwar haryanvi song",
     "manish sonipat aala song", "manish sonipat aala new song",
     "manish sonipat aala hit song", "manish sonipat aala haryanvi song",
-
-    # ================= PUNJABI =================
     "punjabi song", "punjabi hit song", "punjabi new song",
     "punjabi romantic song", "punjabi sad song", "punjabi party song",
     "punjabi bhangra song", "punjabi dance song", "punjabi trending song",
@@ -98,8 +96,6 @@ SEARCH_QUERIES = [
     "daler mehndi hit song",
     "raju punjabi song", "raju punjabi new song", "raju punjabi hit song",
     "raju punjabi haryanvi song", "raju punjabi old song",
-
-    # ================= BOLLYWOOD / HINDI =================
     "bollywood song", "bollywood hit song", "bollywood new song",
     "bollywood romantic song", "bollywood sad song", "bollywood dance song",
     "bollywood party song", "bollywood item song", "bollywood classic song",
@@ -133,23 +129,6 @@ SEARCH_QUERIES = [
     "armaan malik song", "armaan malik new song",
     "sachet parampara song", "sachet tandon song",
     "palak muchhal song", "tulsi kumar song",
-
-    # ================= NEW ADDED SINGERS =================
-    "arijit singh song", "arijit singh new song",
-    "arijit singh sad song", "arijit singh romantic song",
-    "arijit singh hit song", "arijit singh best song",
-    "ruchika jangid song", "ruchika jangid new song",
-    "ruchika jangid hit song", "ruchika jangid haryanvi song",
-    "nusrat fateh ali khan song", "nusrat fateh ali khan qawwali",
-    "nusrat fateh ali khan new song", "nusrat fateh ali khan hit song",
-    "nusrat fateh ali khan sufi song", "nusrat fateh ali khan best song",
-    "paradox song", "paradox new song", "paradox rap song",
-    "paradox punjabi song", "paradox hit song",
-    "mc square song", "mc square new song", "mc square rap song",
-    "mc square haryanvi song", "mc square hit song",
-    "mc square mtv hustle song",
-
-    # ================= NAYE SINGERS (NEW) =================
     "shiva choudhary song", "shiva choudhary new song",
     "shiva choudhary hit song", "shiva choudhary haryanvi song",
     "bintu pabra song", "bintu pabra new song", "bintu pabra hit song",
@@ -167,8 +146,16 @@ SEARCH_QUERIES = [
     "kailash kher song", "kailash kher new song",
     "kailash kher hit song", "kailash kher sufi song",
     "kailash kher bhajan",
-
-    # ================= HONEY SINGH / BADSHAH / RAP =================
+    "ruchika jangid song", "ruchika jangid new song",
+    "ruchika jangid hit song", "ruchika jangid haryanvi song",
+    "nusrat fateh ali khan song", "nusrat fateh ali khan qawwali",
+    "nusrat fateh ali khan new song", "nusrat fateh ali khan hit song",
+    "nusrat fateh ali khan sufi song", "nusrat fateh ali khan best song",
+    "paradox song", "paradox new song", "paradox rap song",
+    "paradox punjabi song", "paradox hit song",
+    "mc square song", "mc square new song", "mc square rap song",
+    "mc square haryanvi song", "mc square hit song",
+    "mc square mtv hustle song",
     "yo yo honey singh song", "honey singh song", "honey singh new song",
     "honey singh punjabi song", "honey singh hindi song",
     "honey singh hit song", "honey singh old song",
@@ -181,8 +168,6 @@ SEARCH_QUERIES = [
     "king song", "king new song",
     "krsna song", "seedhe maut song",
     "dino james song", "gully gang song",
-
-    # ================= GANGSTER SONGS =================
     "gangster song", "gangster song hindi", "gangster song punjabi",
     "gangster rap song", "gangster rap hindi", "gangster rap punjabi",
     "desi gangster song", "indian gangster song",
@@ -190,8 +175,6 @@ SEARCH_QUERIES = [
     "gangster bgm song", "gangster rap new song",
     "sidhu moose wala gangster song", "sidhu moose wala gangster rap",
     "gulzaar chhaniwala gangster song",
-
-    # ================= LOVE SONGS =================
     "love song", "love song hindi", "love song punjabi",
     "love song bhojpuri", "hindi love song", "punjabi love song",
     "romantic song", "romantic song hindi", "romantic song punjabi",
@@ -201,8 +184,6 @@ SEARCH_QUERIES = [
     "hindi pyar song", "hindi ishq song", "hindi mohabbat song",
     "hindi romance song", "hindi crush song", "hindi first love song",
     "hindi true love song", "hindi forever song",
-
-    # ================= SAD / BREAKUP SONGS =================
     "sad song", "sad song hindi", "sad song punjabi", "sad song bhojpuri",
     "hindi sad song", "punjabi sad song", "breakup song",
     "breakup song hindi", "breakup song punjabi",
@@ -214,8 +195,6 @@ SEARCH_QUERIES = [
     "hindi dard song", "hindi tanha song", "hindi judaai song",
     "hindi bewafa song", "hindi dhoka song",
     "punjabi breakup song", "punjabi heartbreak song",
-
-    # ================= SPECIFIC SONGS (NEW) =================
     "Daur Gulzaar Chhaniwala",
     "Tu hai kahan AUR",
     "Gabbar Bhi Nachega",
@@ -306,8 +285,6 @@ SEARCH_QUERIES = [
     "Chal Diye Tum Kahan AUR",
     "Babul Ka Ghar",
     "Nas Nas Kyu Dukhe",
-
-    # ================= KALI MATA / KALIKA MATA =================
     "kali mata song", "kali mata bhajan", "kali mata aarti",
     "kali mata new song", "kali mata hit song",
     "kalika mata song", "kalika mata bhajan", "kalika mata aarti",
@@ -323,8 +300,6 @@ SEARCH_QUERIES = [
     "navratri bhajan new", "navratri bhajan old",
     "durga bhajan new", "durga bhajan old",
     "durga aarti new", "durga aarti old",
-
-    # ================= HANUMAN BHAJAN / SONG =================
     "hanuman bhajan", "hanuman song", "hanuman aarti",
     "hanuman chalisa", "hanuman chalisa new", "hanuman chalisa old",
     "hanuman bhajan new", "hanuman bhajan old",
@@ -332,8 +307,6 @@ SEARCH_QUERIES = [
     "hanuman ji ki aarti", "hanuman ji bhajan",
     "jai shri ram song", "jai hanuman song",
     "hanuman bhajan hit", "hanuman bhajan popular",
-
-    # ================= KRISHNA / RADHA KRISHNA =================
     "krishna bhajan", "krishna song", "krishna aarti",
     "krishna bhajan new", "krishna bhajan old",
     "krishna ji ki aarti", "krishna ji bhajan",
@@ -345,8 +318,6 @@ SEARCH_QUERIES = [
     "radhe radhe song new", "radhe radhe song old",
     "hare krishna kirtan", "hare krishna kirtan new",
     "krishan bhajan", "krishna chalisa",
-
-    # ================= GANESH / GANPATI =================
     "ganesh song", "ganesh bhajan", "ganesh aarti",
     "ganesh bhajan new", "ganesh bhajan old",
     "ganesh aarti new", "ganesh aarti old",
@@ -355,32 +326,24 @@ SEARCH_QUERIES = [
     "ganpati aarti", "ganpati new song", "ganpati hit song",
     "ganpati bappa song", "ganpati bappa bhajan",
     "ganpati bappa morya song",
-
-    # ================= RAM JI KE BHAJAN =================
     "ram bhajan", "ram song", "ram aarti",
     "ram bhajan new", "ram bhajan old",
     "ram ji ke bhajan", "ram ji bhajan", "ram ji ki aarti",
     "jai shri ram song", "ram siya ram song",
     "ram siya ram song new", "ram siya ram song old",
     "ram chalisa", "sunder kand", "ramayan bhajan",
-
-    # ================= SHIV BHAJAN =================
     "shiv bhajan", "shiv song", "shiv aarti",
     "shiv bhajan new", "shiv bhajan old",
     "shiv tandav", "shiv tandav new", "shiv tandav old",
     "shiv chalisa", "shiv ji ki aarti", "shiv ji bhajan",
     "om namah shivaya", "om namah shivaya new", "om namah shivaya old",
     "bhole baba song", "bhole baba bhajan",
-
-    # ================= SAI BABA / OTHER BHAJAN =================
     "sai baba bhajan", "sai baba bhajan new", "sai baba bhajan old",
     "sai aarti", "sai aarti new", "sai aarti old",
     "sai chalisa", "shirdi sai bhajan",
     "lakshmi bhajan", "lakshmi aarti", "lakshmi chalisa",
     "om jai jagdish hare", "om jai laxmi mata",
     "om jai shiv omkara", "om jai jagdish hare aarti",
-
-    # ================= SINGER SPECIFIC - BHAJAN =================
     "lakhbir singh lakha song", "lakhbir singh lakha bhajan",
     "lakhbir singh lakha new song", "lakhbir singh lakha hit song",
     "rajan ji maharaj song", "rajan ji maharaj bhajan",
@@ -391,8 +354,6 @@ SEARCH_QUERIES = [
     "gulshan kumar bhajan", "gulshan kumar song",
     "hariharan bhajan", "hariharan song",
     "suresh wadkar bhajan", "suresh wadkar song",
-
-    # ================= SINGER SPECIFIC - HARYANVI / BHOJPURI =================
     "ajay hooda song", "ajay hooda new song", "ajay hooda hit song",
     "masoom sharma song", "masoom sharma new song",
     "mukesh sharma urlaniya song", "mukesh sharma urlaniya new song",
@@ -407,8 +368,6 @@ SEARCH_QUERIES = [
     "shiva choudhary song", "shiva choudhary haryanvi song",
     "bintu pabra song", "bintu pabra haryanvi song",
     "dhanda nyoliwala song", "dhanda nyoliwala haryanvi song",
-
-    # ================= SINGER SPECIFIC - PUNJABI =================
     "satinder sartaaj song", "satinder sartaaj new song",
     "satinder sartaaj hit song", "satinder sartaaj bhajan",
     "daler mehndi song", "daler mehndi new song",
@@ -419,8 +378,6 @@ SEARCH_QUERIES = [
     "ammy virk song", "ammy virk new song",
     "babbu maan song", "babbu maan old song",
     "gurdas maan song", "gurdas maan old song",
-
-    # ================= SINGER SPECIFIC - HINDI =================
     "arijit singh song", "arijit singh new song",
     "atif aslam song", "atif aslam new song",
     "sonu nigam song", "sonu nigam old song",
@@ -472,6 +429,70 @@ def parse_duration(duration_str):
     except Exception:
         return None
 
+def parse_views(view_str):
+    """'1,234,567 views' -> 1234567"""
+    if not view_str:
+        return 0
+    try:
+        digits = re.sub(r'[^\d]', '', str(view_str).split(' ')[0])
+        return int(digits) if digits else 0
+    except Exception:
+        return 0
+
+def extract_artists_from_title(title):
+    """
+    Title se artist/singer ke naam nikaalo.
+    Example: "Ram Ban Jaunga | Official Video | Anil Rawat| farmani naaz| Jitendra Jadaun | Pooja| Bhai Giri Music"
+    Returns: ["Anil Rawat", "farmani naaz", "Jitendra Jadaun", "Pooja"]
+    """
+    if not title:
+        return []
+    
+    # Junk words jo artist nahi hain
+    junk_words = [
+        "official", "video", "song", "music", "new", "latest", "full",
+        "hd", "4k", "1080p", "audio", "lyrical", "lyrics", "label",
+        "presented", "presents", "ft", "feat", "featuring", "starring",
+        "actor", "actress", "singer", "composer", "lyricist", "director",
+        "producer", "channel", "subscribe", "like", "share", "comment",
+        "haryanvi", "bhojpuri", "punjabi", "bollywood", "hindi",
+        "trending", "viral", "hit", "superhit", "blockbuster",
+        "2024", "2025", "2026", "2023",
+    ]
+    
+    # Title ko |, -, •, & se tod do
+    parts = re.split(r'[|\-•&]', title)
+    
+    artists = []
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        
+        # Bracket wale parts hatao (jaise "(Official Video)")
+        part_clean = re.sub(r'[\(\[\{].*?[\)\]\}]', '', part).strip()
+        if not part_clean:
+            continue
+        
+        # Junk check
+        lower_part = part_clean.lower()
+        is_junk = False
+        for junk in junk_words:
+            if junk in lower_part and len(part_clean.split()) <= 2:
+                is_junk = True
+                break
+        if is_junk:
+            continue
+        
+        # 2-4 words wale names artist ho sakte hain
+        words = part_clean.split()
+        if 1 <= len(words) <= 4:
+            # Har word capitalized ho ya na ho, lekin pure numbers nahi hone chahiye
+            if not all(w.isdigit() for w in words):
+                artists.append(part_clean)
+    
+    return artists
+
 async def db_check_and_insert(video_id, link, title, query):
     if sent_col is None:
         return False
@@ -488,36 +509,62 @@ async def db_check_and_insert(video_id, link, title, query):
     })
     return False
 
-def search_random_song():
+def search_random_song(last_artists=None):
+    """
+    Search karo. Agar last_artists diya hai to unse related search karo.
+    Views filter + duration filter + CustomSearch (views sorted).
+    """
     for attempt in range(10):
-        q = random.choice(SEARCH_QUERIES)
+        # Related search ya random
+        if last_artists and random.random() < 0.7:  # 70% chance related search
+            artist = random.choice(last_artists)
+            q = f"{artist} new song"
+            print(f"[RELATED] Searching for artist: {artist}")
+        else:
+            q = random.choice(SEARCH_QUERIES)
+
         try:
-            vs = VideosSearch(q, limit=RESULTS_PER_QUERY)
+            # CustomSearch se views ke hisaab se sorted results
+            vs = CustomSearch(q, VideoSortOrder.viewCount, limit=RESULTS_PER_QUERY)
             res = vs.result().get("result", [])
             if not res:
                 continue
 
             filtered = []
             for v in res:
+                # Duration filter
                 dur_str = v.get("duration")
                 dur_sec = parse_duration(dur_str)
                 if dur_sec is None:
                     continue
-                if MIN_DURATION_SEC <= dur_sec <= MAX_DURATION_SEC:
-                    filtered.append(v)
+                if not (MIN_DURATION_SEC <= dur_sec <= MAX_DURATION_SEC):
+                    continue
+
+                # VIEWS FILTER
+                view_text = v.get("viewCount", {}).get("text", "0")
+                views = parse_views(view_text)
+                if views < MIN_VIEWS:
+                    continue
+
+                channel_name = v.get("channel", {}).get("name", "")
+                filtered.append((v, views, channel_name))
 
             if not filtered:
-                print(f"[FILTER] Query '{q}' -> koi valid duration video nahi, retry...")
+                print(f"[FILTER] Query '{q}' -> koi valid video nahi (views/duration), retry...")
                 continue
 
-            v = random.choice(filtered)
+            # Sabse zyada views wale top 5 mein se random pick
+            filtered.sort(key=lambda x: x[1], reverse=True)
+            top_picks = filtered[:5]
+            v, views, channel = random.choice(top_picks)
+
             vid = v.get("id")
             if not vid:
                 continue
             link = f"https://youtu.be/{vid}"
             title = v.get("title", "")
             dur_str = v.get("duration", "?")
-            print(f"[PICK] {vid} | {dur_str} | {title[:50]}")
+            print(f"[PICK] {vid} | {dur_str} | {views} views | {channel[:30]} | {title[:40]}")
             return q, link, vid, title
         except Exception as e:
             print("Search error:", e)
@@ -535,11 +582,10 @@ async def get_latest_bot_message():
 
 async def wait_for_bot_reply_until_final(expected_video_id):
     """
-    Bot ke reply ka wait kare.
     Returns:
         True  -> Success / Already uploaded
         False -> Failed / Invalid link
-        None  -> Stuck (koi change nahi UPLOADING_STUCK_SEC tak)
+        None  -> Stuck (2 min no change)
     """
     start = time.time()
     last_activity = time.time()
@@ -559,19 +605,15 @@ async def wait_for_bot_reply_until_final(expected_video_id):
                 latest = msgs[0]
                 txt = latest.text.lower()
 
-                # Change detect
                 if latest.text != last_seen_text:
                     print(f"[BOT] {latest.text[:120]}")
                     last_seen_text = latest.text
                     last_activity = time.time()
                     last_change_time = time.time()
                 else:
-                    # Same message - stuck check
                     if time.time() - last_change_time > UPLOADING_STUCK_SEC:
                         print(f"[STUCK] Same message for {UPLOADING_STUCK_SEC}s -> resend needed")
                         return None
-
-                # ============ FINAL STATES ============
 
                 if "successfully uploaded" in txt or "success" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
@@ -615,11 +657,6 @@ async def send_to_bot(link):
         return False
 
 async def send_and_wait_with_retry(link, expected_video_id):
-    """
-    Link bheje. Agar bot stuck ho jaye (2 min no change) ya 5s no response,
-    to SAME link dobara bheje. Max MAX_RESEND_ATTEMPTS attempts.
-    Jab final state (Success/Already/Failed) mile tab hi return kare.
-    """
     global current_status
 
     for attempt in range(1, MAX_RESEND_ATTEMPTS + 1):
@@ -642,12 +679,10 @@ async def send_and_wait_with_retry(link, expected_video_id):
             await asyncio.sleep(2)
             continue
 
-        # Bot ne respond kiya - wait for final
         print(f"[WAIT] Bot responded, waiting for final state...")
         result = await wait_for_bot_reply_until_final(expected_video_id)
 
         if result is None:
-            # Stuck - same link resend
             print(f"[STUCK] Attempt {attempt}: UPLOADING stuck, resending same link...")
             await asyncio.sleep(2)
             continue
@@ -661,10 +696,13 @@ async def send_and_wait_with_retry(link, expected_video_id):
 
 async def searcher_loop():
     global loop_running, current_status, current_song, total_sent
+    
+    last_artists = []  # Last successful song ke artists
+    
     while loop_running:
         try:
             current_status = "SEARCHING..."
-            q, link, vid, title = await asyncio.to_thread(search_random_song)
+            q, link, vid, title = await asyncio.to_thread(search_random_song, last_artists)
             if not link:
                 await asyncio.sleep(5)
                 continue
@@ -673,6 +711,17 @@ async def searcher_loop():
             if dup:
                 print(f"[SKIP] Already sent: {vid}")
                 continue
+
+            # Naye artists extract karo title se
+            new_artists = extract_artists_from_title(title)
+            if new_artists:
+                print(f"[ARTISTS] Found: {new_artists}")
+                # Purane + naye artists merge karo (max 10)
+                for a in new_artists:
+                    if a not in last_artists:
+                        last_artists.append(a)
+                if len(last_artists) > 10:
+                    last_artists = last_artists[-10:]
 
             current_song = f"{title} ({vid})"
             current_status = f"SENDING {vid} TO BOT..."
