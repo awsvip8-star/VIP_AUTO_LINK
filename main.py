@@ -1,6 +1,5 @@
 import os
 import re
-import json
 import time
 import random
 import asyncio
@@ -22,24 +21,58 @@ STRING_SESSION = "AQHVDF8AThNiNxkuMc1lHOtn7Zz2dJI30uWJJ_THljo578M5tL6dnYmlvNugyj
 MONGODB_URI = "mongodb+srv://nikilsaxena843_db_user:3gF2wyT4IjsFt0cY@vipbot.puv6gfk.mongodb.net/?appName=vipbot"
 DB_NAME = "VIP_SONG_LINK"
 COLLECTION_NAME = "sent_links"
+CUSTOM_QUERIES_COLLECTION = "custom_queries"
 
 REPLY_TIMEOUT = 1800
 RESULTS_PER_QUERY = 20
 PANEL_PORT = 8080
 
-MIN_DURATION_SEC = 60
+# ⬇️ 2 MINUTE MINIMUM (1 min ka real song nahi hota)
+MIN_DURATION_SEC = 120
 MAX_DURATION_SEC = 1200
 
-# ==================== VIEW FILTER ====================
 MIN_VIEWS = 10000
 
-# ==================== RETRY SETTINGS ====================
 NO_RESPONSE_RETRY_SEC = 5
 UPLOADING_STUCK_SEC = 120
 MAX_RESEND_ATTEMPTS = 5
 
-# ==================== CUSTOM QUERIES FILE ====================
-CUSTOM_QUERIES_FILE = "custom_queries.json"
+# ==================== HARDCODED CUSTOM QUERIES ====================
+HARDCODED_CUSTOM_QUERIES = [
+    "High Flow Song . Omveer Kehuawala",
+    "DREAM OMVEER KEHUAWALA",
+    "Company Song",
+    "Emiway Bantai",
+    "Chand Ke Paar Chalo Soundcheck Dj Song",
+    "goli chal javegi 8D",
+    "दर्द भरा भजन हो तो ऐसा - दिल को लगाने वाले रुलाना नही ं हमको |",
+    "yah raten yah mausam nadi ka kinara",
+    "Kishore Kumar",
+    "Asha Bhosle",
+    "meri aulad bhi sharabi ho",
+    "Arvinder Singh",
+    "Pile Pile O Meri",
+    "Yeh Aan Tirangaa Hai Part 2",
+    "Meri Jaan Hai Radha",
+    "BamBholle",
+    "Teri khatir main duniya mein badnaam ho [ Official Video ] Main Sharabi | Rajeev Raja and Nizami Brothers | Dj Sheizwood | Ajay Jaswal | Apeksha Music",
+    "Main Sharabi",
+    "Lootere (Official Video",
+    "Teri Koyal Jaisi Boli ❤️ | New Romantic Song 2026 | Heart Touching Love Song | Romantic Hindi Song",
+    "FILAM - DURYODHAN | JAIVEER | NEW HARYANVI SONG 2025",
+    "Latest Haryanvi Songs Haryanvi 2026 New Viral Haryanvi Dj Songs",
+    "Baithungi Piya Bolero mein edm mix |💥| dj Rohit Sahaswan dj sarzan dj fs dj Lux dj ps dj dj pankaj",
+    "Kua Me Doob Jaungi Dj|| Special Dancing Song|Hard Tadka Dholki Mix|Dj Gopal Raj King",
+    "Teri Aakhya Ka Yo Kajal | Barat Dj Song | Dj Ikka Mauranipur Dj Sumit Jhansi 🔥",
+    "Lele Ram Ram Dj Remix Hard Bass | Mc Square | Full Vibration Songs 2022 | New Haryanvi Song Haryanvi",
+    "Thekedara Ka Byah | Masoom Sharma | Shivani Yadav | New Haryanvi Songs Haryanavi 2023",
+    "Karke Haar Singaar | Vampire | Refix Haryanvi Ragni Beat 2025",
+    "Na Chede Nadaan Sapere | Vampire | Refix Haryanvi Ragni Beat 2025",
+    "Perfume Chunni Me - Milan Thakur | Manisha Meena | Komal | Harjeet | New Haryanvi",
+    "CHOTI ADVANCE – Full Song Out Now | Raj Mawar New Song 2026",
+    "Tere chehre me woh jadu hai",
+    "Salaam e Ishq Meri Jaan - HD | Amitabh Bachchan, Lata Mangeshkar | Kishore Kumar",
+]
 
 # ==================== SEARCH QUERIES (DEFAULT) ====================
 SEARCH_QUERIES = [
@@ -406,29 +439,13 @@ app = Flask(__name__)
 pyro_app = None
 mongo_client = None
 sent_col = None
+custom_queries_col = None
 loop_task = None
 loop_running = False
 current_status = "OFF"
 current_song = "-"
 total_sent = 0
 bot_loop = None
-
-# ==================== CUSTOM QUERIES HELPERS ====================
-def load_custom_queries():
-    if os.path.exists(CUSTOM_QUERIES_FILE):
-        try:
-            with open(CUSTOM_QUERIES_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return []
-    return []
-
-def save_custom_queries(queries):
-    with open(CUSTOM_QUERIES_FILE, "w", encoding="utf-8") as f:
-        json.dump(queries, f, ensure_ascii=False, indent=2)
-
-def get_all_queries():
-    return SEARCH_QUERIES + load_custom_queries()
 
 # ==================== HELPERS ====================
 def extract_video_id(url):
@@ -495,41 +512,58 @@ def extract_artists_from_title(title):
                 artists.append(part_clean)
     return artists
 
-async def db_check_and_insert(video_id, link, title, query):
+async def db_already_sent(video_id):
     if sent_col is None:
         return False
-    exists = await sent_col.find_one({"video_id": video_id})
-    if exists:
-        return True
-    await sent_col.insert_one({
-        "video_id": video_id,
-        "link": link,
-        "title": title,
-        "query": query,
-        "sent_at": time.time(),
-        "status": "sent",
-    })
-    return False
+    doc = await sent_col.find_one({"video_id": video_id})
+    return doc is not None
 
-def search_random_song(last_artists=None):
-    """
-    Search karo - naye aur purane songs ka mix.
-    50% chance uploadDate (naye songs), 50% chance viewCount (popular/old songs).
-    """
+async def db_mark_sent(video_id, link, title, query):
+    if sent_col is None:
+        return
+    await sent_col.update_one(
+        {"video_id": video_id},
+        {"$set": {
+            "video_id": video_id,
+            "link": link,
+            "title": title,
+            "query": query,
+            "sent_at": time.time(),
+            "status": "success",
+        }},
+        upsert=True,
+    )
+
+async def get_all_custom_queries():
+    """MongoDB + hardcoded queries merge karo"""
+    queries = list(HARDCODED_CUSTOM_QUERIES)
+    if custom_queries_col is not None:
+        try:
+            async for doc in custom_queries_col.find({}):
+                q = doc.get("query")
+                if q and q not in queries:
+                    queries.append(q)
+        except Exception as e:
+            print("Custom queries fetch error:", e)
+    return queries
+
+def search_random_song(last_artists=None, custom_queries=None):
+    if custom_queries is None:
+        custom_queries = []
     for attempt in range(10):
-        # Query decide karo
         if last_artists and random.random() < 0.7:
             artist = random.choice(last_artists)
             q = f"{artist} new song"
             print(f"[RELATED] Searching for artist: {artist}")
+        elif custom_queries and random.random() < 0.5:
+            q = random.choice(custom_queries)
+            print(f"[CUSTOM] Searching: {q[:50]}")
         else:
-            all_q = get_all_queries()
-            q = random.choice(all_q)
+            q = random.choice(SEARCH_QUERIES)
 
-        # Sort order decide karo - naya ya purana
         use_new = random.random() < 0.5
         sort_order = VideoSortOrder.uploadDate if use_new else VideoSortOrder.viewCount
-        sort_label = "NEW" if use_new else "POPULAR/OLD"
+        sort_label = "NEW" if use_new else "POPULAR"
         print(f"[SORT] Mode: {sort_label}")
 
         try:
@@ -556,10 +590,9 @@ def search_random_song(last_artists=None):
                 filtered.append((v, views, channel_name))
 
             if not filtered:
-                print(f"[FILTER] Query '{q}' ({sort_label}) -> koi valid video nahi, retry...")
+                print(f"[FILTER] '{q}' ({sort_label}) -> no valid video, retry...")
                 continue
 
-            # Naye songs ke liye top 3 mein se random, purane ke liye top 5 mein se random
             if use_new:
                 top_picks = filtered[:3]
             else:
@@ -567,7 +600,6 @@ def search_random_song(last_artists=None):
                 top_picks = filtered[:5]
 
             v, views, channel = random.choice(top_picks)
-
             vid = v.get("id")
             if not vid:
                 continue
@@ -575,7 +607,7 @@ def search_random_song(last_artists=None):
             title = v.get("title", "")
             dur_str = v.get("duration", "?")
             pub_time = v.get("publishedTime", "?")
-            print(f"[PICK] {vid} | {dur_str} | {views} views | {pub_time} | {channel[:30]} | {title[:40]}")
+            print(f"[PICK] {vid} | {dur_str} | {views} views | {pub_time} | {title[:40]}")
             return q, link, vid, title
         except Exception as e:
             print("Search error:", e)
@@ -624,22 +656,16 @@ async def wait_for_bot_reply_until_final(expected_video_id):
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] SUCCESS for {expected_video_id}")
                         return True
-                    else:
-                        print(f"[IGNORE] Success but different ID")
 
                 if "already exists" in txt or "already uploaded" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] ALREADY EXISTS for {expected_video_id}")
                         return True
-                    else:
-                        print(f"[IGNORE] Already exists but different ID")
 
                 if "failed" in txt or "error occurred" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
                         print(f"[REPLY] FAILED for {expected_video_id}")
                         return False
-                    else:
-                        print(f"[IGNORE] Failed but different ID")
 
                 if "invalid link" in txt or "invalid youtube link" in txt:
                     print(f"[REPLY] INVALID LINK")
@@ -669,26 +695,23 @@ async def send_and_wait_with_retry(link, expected_video_id):
 
         ok = await send_to_bot(link)
         if not ok:
-            print(f"[SEND] Failed (attempt {attempt})")
             await asyncio.sleep(3)
             continue
 
         prev_msg = await get_latest_bot_message()
-        print(f"[WAIT] Attempt {attempt}: waiting {NO_RESPONSE_RETRY_SEC}s for response...")
         await asyncio.sleep(NO_RESPONSE_RETRY_SEC)
 
         current_msg = await get_latest_bot_message()
 
         if current_msg is None or current_msg == prev_msg:
-            print(f"[RETRY] No response after {NO_RESPONSE_RETRY_SEC}s (attempt {attempt}), resending same link...")
+            print(f"[RETRY] No response (attempt {attempt}), resending...")
             await asyncio.sleep(2)
             continue
 
-        print(f"[WAIT] Bot responded, waiting for final state...")
         result = await wait_for_bot_reply_until_final(expected_video_id)
 
         if result is None:
-            print(f"[STUCK] Attempt {attempt}: UPLOADING stuck, resending same link...")
+            print(f"[STUCK] Attempt {attempt}: resending...")
             await asyncio.sleep(2)
             continue
         elif result is True:
@@ -696,7 +719,6 @@ async def send_and_wait_with_retry(link, expected_video_id):
         else:
             return False
 
-    print(f"[FAIL] Max attempts reached for {expected_video_id}")
     return False
 
 async def searcher_loop():
@@ -705,13 +727,19 @@ async def searcher_loop():
     while loop_running:
         try:
             current_status = "SEARCHING..."
-            q, link, vid, title = await asyncio.to_thread(search_random_song, last_artists)
+
+            # Custom queries har baar fresh fetch karo
+            custom_queries = await get_all_custom_queries()
+
+            q, link, vid, title = await asyncio.to_thread(
+                search_random_song, last_artists, custom_queries
+            )
             if not link:
                 await asyncio.sleep(5)
                 continue
 
-            dup = await db_check_and_insert(vid, link, title, q)
-            if dup:
+            # ⬇️ PEHLE duplicate check (sirf successful songs ke liye)
+            if await db_already_sent(vid):
                 print(f"[SKIP] Already sent: {vid}")
                 continue
 
@@ -727,11 +755,17 @@ async def searcher_loop():
             current_song = f"{title} ({vid})"
             current_status = f"SENDING {vid} TO BOT..."
             result = await send_and_wait_with_retry(link, vid)
+
+            # ⬇️ SIRF SUCCESS/ALREADY par DB mein save karo
             if result:
+                await db_mark_sent(vid, link, title, q)
                 total_sent += 1
                 current_status = f"SUCCESS {vid} - NEXT SONG"
             else:
-                current_status = f"TIMEOUT/ERROR {vid} - NEXT SONG"
+                # FAILED - DB mein save NAHI karo
+                current_status = f"FAILED {vid} - NEXT SONG"
+                print(f"[FAILED] Not saving to DB: {vid}")
+
             current_song = "-"
             await asyncio.sleep(3)
 
@@ -761,9 +795,9 @@ PANEL_HTML = """
         .status b { color: #00e0a0; }
         .info { margin-top: 10px; font-size: 13px; color: #aaa; }
         input[type=text] { padding: 10px; width: 70%; border-radius: 6px; border: 1px solid #333; background: #222; color: #eee; }
-        .query-list { text-align: left; max-height: 200px; overflow-y: auto; margin-top: 10px; }
-        .query-item { background: #222; padding: 8px; margin: 4px 0; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
-        .query-item span { word-break: break-all; }
+        .query-list { text-align: left; max-height: 300px; overflow-y: auto; margin-top: 10px; }
+        .query-item { background: #222; padding: 8px; margin: 4px 0; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .query-item span { word-break: break-all; flex: 1; }
         .del-btn { background: #d93025; color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
         .section-title { color: #00e0a0; margin-top: 20px; margin-bottom: 10px; font-size: 16px; }
     </style>
@@ -783,13 +817,12 @@ PANEL_HTML = """
         <form action="/stop" method="get" style="display:inline">
             <button class="btn off" type="submit">OFF</button>
         </form>
-        <div class="info">Auto-refresh every 3s</div>
     </div>
 
     <div class="box">
         <div class="section-title">🔍 Custom Search Queries</div>
         <form action="/add_query" method="post">
-            <input type="text" name="query" placeholder="Singer name, song name, full title..." required>
+            <input type="text" name="query" placeholder="Singer, song, full title..." required>
             <button class="btn on" type="submit" style="padding:10px 20px;">Add</button>
         </form>
         <div class="query-list">
@@ -803,7 +836,7 @@ PANEL_HTML = """
             </div>
             {% endfor %}
             {% if not custom_queries %}
-            <div class="info">Koi custom query nahi. Upar se add karein.</div>
+            <div class="info">Koi custom query nahi.</div>
             {% endif %}
         </div>
     </div>
@@ -815,12 +848,27 @@ PANEL_HTML = """
 
 @app.route("/")
 def index():
+    # Sync version ke liye custom queries fetch (hardcoded + DB)
+    custom_list = list(HARDCODED_CUSTOM_QUERIES)
+    if custom_queries_col is not None and bot_loop is not None:
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                custom_queries_col.find({}).to_list(length=None), bot_loop
+            )
+            docs = future.result(timeout=5)
+            for d in docs:
+                q = d.get("query")
+                if q and q not in custom_list:
+                    custom_list.append(q)
+        except Exception as e:
+            print("Panel fetch error:", e)
+
     return render_template_string(
         PANEL_HTML,
         status=current_status,
         current_song=current_song,
         total_sent=total_sent,
-        custom_queries=load_custom_queries(),
+        custom_queries=custom_list,
     )
 
 @app.route("/start")
@@ -840,21 +888,33 @@ def stop_loop():
 @app.route("/add_query", methods=["POST"])
 def add_query():
     q = request.form.get("query", "").strip()
-    if q:
-        queries = load_custom_queries()
-        if q not in queries:
-            queries.append(q)
-            save_custom_queries(queries)
+    if q and custom_queries_col is not None and bot_loop is not None:
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                custom_queries_col.update_one(
+                    {"query": q},
+                    {"$set": {"query": q, "added_at": time.time()}},
+                    upsert=True,
+                ),
+                bot_loop,
+            )
+            future.result(timeout=5)
+        except Exception as e:
+            print("Add query error:", e)
     return redirect("/")
 
 @app.route("/delete_query", methods=["POST"])
 def delete_query():
     q = request.form.get("query", "").strip()
-    if q:
-        queries = load_custom_queries()
-        if q in queries:
-            queries.remove(q)
-            save_custom_queries(queries)
+    if q and custom_queries_col is not None and bot_loop is not None:
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                custom_queries_col.delete_one({"query": q}),
+                bot_loop,
+            )
+            future.result(timeout=5)
+        except Exception as e:
+            print("Delete query error:", e)
     return redirect("/")
 
 def run_panel():
@@ -862,15 +922,16 @@ def run_panel():
 
 # ==================== MAIN ====================
 async def main():
-    global pyro_app, mongo_client, sent_col, bot_loop
+    global pyro_app, mongo_client, sent_col, custom_queries_col, bot_loop
 
     print("Connecting MongoDB...")
     mongo_client = AsyncIOMotorClient(MONGODB_URI, serverSelectionTimeoutMS=20000)
     await mongo_client.admin.command("ping")
     db = mongo_client[DB_NAME]
     sent_col = db[COLLECTION_NAME]
+    custom_queries_col = db[CUSTOM_QUERIES_COLLECTION]
     await sent_col.create_index("video_id", unique=True)
-    print(f"MongoDB connected: {DB_NAME}.{COLLECTION_NAME}")
+    print(f"MongoDB connected: {DB_NAME}")
 
     print("Connecting Pyrogram...")
     pyro_app = PyroClient(
