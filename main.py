@@ -1,14 +1,15 @@
 import os
 import re
+import json
 import time
 import random
 import asyncio
 import threading
 
-from flask import Flask, redirect, render_template_string
+from flask import Flask, redirect, render_template_string, request
 from pyrogram import Client as PyroClient
 from motor.motor_asyncio import AsyncIOMotorClient
-from youtubesearchpython import CustomSearch, VideoSortOrder, VideosSearch
+from youtubesearchpython import CustomSearch, VideoSortOrder
 
 # ==================== HARDCODED CONFIG ====================
 BOT_USERNAME = "VIP_SONG_TEST_BOT"
@@ -30,14 +31,17 @@ MIN_DURATION_SEC = 60
 MAX_DURATION_SEC = 1200
 
 # ==================== VIEW FILTER ====================
-MIN_VIEWS = 10000   # 10k se kam views wale videos skip
+MIN_VIEWS = 10000
 
 # ==================== RETRY SETTINGS ====================
 NO_RESPONSE_RETRY_SEC = 5
 UPLOADING_STUCK_SEC = 120
 MAX_RESEND_ATTEMPTS = 5
 
-# ==================== SEARCH QUERIES ====================
+# ==================== CUSTOM QUERIES FILE ====================
+CUSTOM_QUERIES_FILE = "custom_queries.json"
+
+# ==================== SEARCH QUERIES (DEFAULT) ====================
 SEARCH_QUERIES = [
     "bhojpuri song", "bhojpuri hit song", "bhojpuri new song",
     "bhojpuri dance song", "bhojpuri romantic song", "bhojpuri sad song",
@@ -409,6 +413,23 @@ current_song = "-"
 total_sent = 0
 bot_loop = None
 
+# ==================== CUSTOM QUERIES HELPERS ====================
+def load_custom_queries():
+    if os.path.exists(CUSTOM_QUERIES_FILE):
+        try:
+            with open(CUSTOM_QUERIES_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+    return []
+
+def save_custom_queries(queries):
+    with open(CUSTOM_QUERIES_FILE, "w", encoding="utf-8") as f:
+        json.dump(queries, f, ensure_ascii=False, indent=2)
+
+def get_all_queries():
+    return SEARCH_QUERIES + load_custom_queries()
+
 # ==================== HELPERS ====================
 def extract_video_id(url):
     m = re.search(r"(?:v=|youtu\.be/|/embed/|/shorts/)([0-9A-Za-z_-]{11})", url)
@@ -430,7 +451,6 @@ def parse_duration(duration_str):
         return None
 
 def parse_views(view_str):
-    """'1,234,567 views' -> 1234567"""
     if not view_str:
         return 0
     try:
@@ -440,15 +460,8 @@ def parse_views(view_str):
         return 0
 
 def extract_artists_from_title(title):
-    """
-    Title se artist/singer ke naam nikaalo.
-    Example: "Ram Ban Jaunga | Official Video | Anil Rawat| farmani naaz| Jitendra Jadaun | Pooja| Bhai Giri Music"
-    Returns: ["Anil Rawat", "farmani naaz", "Jitendra Jadaun", "Pooja"]
-    """
     if not title:
         return []
-    
-    # Junk words jo artist nahi hain
     junk_words = [
         "official", "video", "song", "music", "new", "latest", "full",
         "hd", "4k", "1080p", "audio", "lyrical", "lyrics", "label",
@@ -459,22 +472,15 @@ def extract_artists_from_title(title):
         "trending", "viral", "hit", "superhit", "blockbuster",
         "2024", "2025", "2026", "2023",
     ]
-    
-    # Title ko |, -, •, & se tod do
     parts = re.split(r'[|\-•&]', title)
-    
     artists = []
     for part in parts:
         part = part.strip()
         if not part:
             continue
-        
-        # Bracket wale parts hatao (jaise "(Official Video)")
         part_clean = re.sub(r'[\(\[\{].*?[\)\]\}]', '', part).strip()
         if not part_clean:
             continue
-        
-        # Junk check
         lower_part = part_clean.lower()
         is_junk = False
         for junk in junk_words:
@@ -483,14 +489,10 @@ def extract_artists_from_title(title):
                 break
         if is_junk:
             continue
-        
-        # 2-4 words wale names artist ho sakte hain
         words = part_clean.split()
         if 1 <= len(words) <= 4:
-            # Har word capitalized ho ya na ho, lekin pure numbers nahi hone chahiye
             if not all(w.isdigit() for w in words):
                 artists.append(part_clean)
-    
     return artists
 
 async def db_check_and_insert(video_id, link, title, query):
@@ -511,28 +513,33 @@ async def db_check_and_insert(video_id, link, title, query):
 
 def search_random_song(last_artists=None):
     """
-    Search karo. Agar last_artists diya hai to unse related search karo.
-    Views filter + duration filter + CustomSearch (views sorted).
+    Search karo - naye aur purane songs ka mix.
+    50% chance uploadDate (naye songs), 50% chance viewCount (popular/old songs).
     """
     for attempt in range(10):
-        # Related search ya random
-        if last_artists and random.random() < 0.7:  # 70% chance related search
+        # Query decide karo
+        if last_artists and random.random() < 0.7:
             artist = random.choice(last_artists)
             q = f"{artist} new song"
             print(f"[RELATED] Searching for artist: {artist}")
         else:
-            q = random.choice(SEARCH_QUERIES)
+            all_q = get_all_queries()
+            q = random.choice(all_q)
+
+        # Sort order decide karo - naya ya purana
+        use_new = random.random() < 0.5
+        sort_order = VideoSortOrder.uploadDate if use_new else VideoSortOrder.viewCount
+        sort_label = "NEW" if use_new else "POPULAR/OLD"
+        print(f"[SORT] Mode: {sort_label}")
 
         try:
-            # CustomSearch se views ke hisaab se sorted results
-            vs = CustomSearch(q, VideoSortOrder.viewCount, limit=RESULTS_PER_QUERY)
+            vs = CustomSearch(q, sort_order, limit=RESULTS_PER_QUERY)
             res = vs.result().get("result", [])
             if not res:
                 continue
 
             filtered = []
             for v in res:
-                # Duration filter
                 dur_str = v.get("duration")
                 dur_sec = parse_duration(dur_str)
                 if dur_sec is None:
@@ -540,7 +547,6 @@ def search_random_song(last_artists=None):
                 if not (MIN_DURATION_SEC <= dur_sec <= MAX_DURATION_SEC):
                     continue
 
-                # VIEWS FILTER
                 view_text = v.get("viewCount", {}).get("text", "0")
                 views = parse_views(view_text)
                 if views < MIN_VIEWS:
@@ -550,12 +556,16 @@ def search_random_song(last_artists=None):
                 filtered.append((v, views, channel_name))
 
             if not filtered:
-                print(f"[FILTER] Query '{q}' -> koi valid video nahi (views/duration), retry...")
+                print(f"[FILTER] Query '{q}' ({sort_label}) -> koi valid video nahi, retry...")
                 continue
 
-            # Sabse zyada views wale top 5 mein se random pick
-            filtered.sort(key=lambda x: x[1], reverse=True)
-            top_picks = filtered[:5]
+            # Naye songs ke liye top 3 mein se random, purane ke liye top 5 mein se random
+            if use_new:
+                top_picks = filtered[:3]
+            else:
+                filtered.sort(key=lambda x: x[1], reverse=True)
+                top_picks = filtered[:5]
+
             v, views, channel = random.choice(top_picks)
 
             vid = v.get("id")
@@ -564,7 +574,8 @@ def search_random_song(last_artists=None):
             link = f"https://youtu.be/{vid}"
             title = v.get("title", "")
             dur_str = v.get("duration", "?")
-            print(f"[PICK] {vid} | {dur_str} | {views} views | {channel[:30]} | {title[:40]}")
+            pub_time = v.get("publishedTime", "?")
+            print(f"[PICK] {vid} | {dur_str} | {views} views | {pub_time} | {channel[:30]} | {title[:40]}")
             return q, link, vid, title
         except Exception as e:
             print("Search error:", e)
@@ -581,12 +592,6 @@ async def get_latest_bot_message():
     return None
 
 async def wait_for_bot_reply_until_final(expected_video_id):
-    """
-    Returns:
-        True  -> Success / Already uploaded
-        False -> Failed / Invalid link
-        None  -> Stuck (2 min no change)
-    """
     start = time.time()
     last_activity = time.time()
     last_seen_text = None
@@ -696,9 +701,7 @@ async def send_and_wait_with_retry(link, expected_video_id):
 
 async def searcher_loop():
     global loop_running, current_status, current_song, total_sent
-    
-    last_artists = []  # Last successful song ke artists
-    
+    last_artists = []
     while loop_running:
         try:
             current_status = "SEARCHING..."
@@ -712,11 +715,9 @@ async def searcher_loop():
                 print(f"[SKIP] Already sent: {vid}")
                 continue
 
-            # Naye artists extract karo title se
             new_artists = extract_artists_from_title(title)
             if new_artists:
                 print(f"[ARTISTS] Found: {new_artists}")
-                # Purane + naye artists merge karo (max 10)
                 for a in new_artists:
                     if a not in last_artists:
                         last_artists.append(a)
@@ -750,15 +751,21 @@ PANEL_HTML = """
     <title>VIP Song Sender Panel</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
-        body { font-family: Arial; background: #111; color: #eee; text-align: center; padding: 30px; }
+        body { font-family: Arial; background: #111; color: #eee; text-align: center; padding: 20px; }
         h1 { color: #00e0a0; }
-        .box { background: #1c1c1c; padding: 20px; border-radius: 12px; max-width: 500px; margin: 0 auto; }
-        .btn { padding: 15px 40px; margin: 10px; border: none; border-radius: 8px; font-size: 18px; cursor: pointer; color: white; }
+        .box { background: #1c1c1c; padding: 20px; border-radius: 12px; max-width: 600px; margin: 0 auto 20px; }
+        .btn { padding: 12px 30px; margin: 5px; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; color: white; }
         .on { background: #00b36b; }
         .off { background: #d93025; }
-        .status { margin-top: 20px; font-size: 16px; }
+        .status { margin-top: 15px; font-size: 15px; }
         .status b { color: #00e0a0; }
-        .info { margin-top: 10px; font-size: 14px; color: #aaa; }
+        .info { margin-top: 10px; font-size: 13px; color: #aaa; }
+        input[type=text] { padding: 10px; width: 70%; border-radius: 6px; border: 1px solid #333; background: #222; color: #eee; }
+        .query-list { text-align: left; max-height: 200px; overflow-y: auto; margin-top: 10px; }
+        .query-item { background: #222; padding: 8px; margin: 4px 0; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
+        .query-item span { word-break: break-all; }
+        .del-btn { background: #d93025; color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .section-title { color: #00e0a0; margin-top: 20px; margin-bottom: 10px; font-size: 16px; }
     </style>
 </head>
 <body>
@@ -778,7 +785,30 @@ PANEL_HTML = """
         </form>
         <div class="info">Auto-refresh every 3s</div>
     </div>
-    <script>setTimeout(()=>location.reload(), 3000);</script>
+
+    <div class="box">
+        <div class="section-title">🔍 Custom Search Queries</div>
+        <form action="/add_query" method="post">
+            <input type="text" name="query" placeholder="Singer name, song name, full title..." required>
+            <button class="btn on" type="submit" style="padding:10px 20px;">Add</button>
+        </form>
+        <div class="query-list">
+            {% for q in custom_queries %}
+            <div class="query-item">
+                <span>{{ q }}</span>
+                <form action="/delete_query" method="post" style="margin:0;">
+                    <input type="hidden" name="query" value="{{ q }}">
+                    <button class="del-btn" type="submit">Delete</button>
+                </form>
+            </div>
+            {% endfor %}
+            {% if not custom_queries %}
+            <div class="info">Koi custom query nahi. Upar se add karein.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>setTimeout(()=>location.reload(), 5000);</script>
 </body>
 </html>
 """
@@ -790,6 +820,7 @@ def index():
         status=current_status,
         current_song=current_song,
         total_sent=total_sent,
+        custom_queries=load_custom_queries(),
     )
 
 @app.route("/start")
@@ -804,6 +835,26 @@ def start_loop():
 def stop_loop():
     global loop_running
     loop_running = False
+    return redirect("/")
+
+@app.route("/add_query", methods=["POST"])
+def add_query():
+    q = request.form.get("query", "").strip()
+    if q:
+        queries = load_custom_queries()
+        if q not in queries:
+            queries.append(q)
+            save_custom_queries(queries)
+    return redirect("/")
+
+@app.route("/delete_query", methods=["POST"])
+def delete_query():
+    q = request.form.get("query", "").strip()
+    if q:
+        queries = load_custom_queries()
+        if q in queries:
+            queries.remove(q)
+            save_custom_queries(queries)
     return redirect("/")
 
 def run_panel():
