@@ -4,6 +4,7 @@ import time
 import random
 import asyncio
 import threading
+from datetime import datetime, timedelta, timezone
 
 from flask import Flask, redirect, render_template_string, request
 from pyrogram import Client as PyroClient
@@ -27,7 +28,6 @@ REPLY_TIMEOUT = 1800
 RESULTS_PER_QUERY = 20
 PANEL_PORT = 8080
 
-# ⬇️ 2 MINUTE MINIMUM (1 min ka real song nahi hota)
 MIN_DURATION_SEC = 120
 MAX_DURATION_SEC = 1200
 
@@ -36,6 +36,9 @@ MIN_VIEWS = 10000
 NO_RESPONSE_RETRY_SEC = 5
 UPLOADING_STUCK_SEC = 120
 MAX_RESEND_ATTEMPTS = 5
+
+# ⬇️ RATE LIMIT SETTINGS
+RATE_LIMIT_CONFIRM_ATTEMPTS = 10
 
 # ==================== HARDCODED CUSTOM QUERIES ====================
 HARDCODED_CUSTOM_QUERIES = [
@@ -76,6 +79,7 @@ HARDCODED_CUSTOM_QUERIES = [
 
 # ==================== SEARCH QUERIES (DEFAULT) ====================
 SEARCH_QUERIES = [
+    # ========== BHOJPURI ==========
     "bhojpuri song", "bhojpuri hit song", "bhojpuri new song",
     "bhojpuri dance song", "bhojpuri romantic song", "bhojpuri sad song",
     "bhojpuri trending song", "bhojpuri viral song", "bhojpuri superhit song",
@@ -88,6 +92,8 @@ SEARCH_QUERIES = [
     "nirahua song", "nirahua new song", "dinesh lal yadav nirahua song",
     "bhojpuri gana", "bhojpuri video song", "bhojpuri item song",
     "bhojpuri folk song", "bhojpuri birha", "bhojpuri kajri",
+
+    # ========== HARYANVI ==========
     "haryanvi song", "haryanvi hit song", "haryanvi new song",
     "haryanvi dance song", "haryanvi romantic song", "haryanvi sad song",
     "haryanvi trending song", "haryanvi viral song", "haryanvi superhit song",
@@ -105,6 +111,8 @@ SEARCH_QUERIES = [
     "renuka panwar song", "renuka panwar haryanvi song",
     "manish sonipat aala song", "manish sonipat aala new song",
     "manish sonipat aala hit song", "manish sonipat aala haryanvi song",
+
+    # ========== PUNJABI ==========
     "punjabi song", "punjabi hit song", "punjabi new song",
     "punjabi romantic song", "punjabi sad song", "punjabi party song",
     "punjabi bhangra song", "punjabi dance song", "punjabi trending song",
@@ -133,6 +141,8 @@ SEARCH_QUERIES = [
     "daler mehndi hit song",
     "raju punjabi song", "raju punjabi new song", "raju punjabi hit song",
     "raju punjabi haryanvi song", "raju punjabi old song",
+
+    # ========== BOLLYWOOD / HINDI ==========
     "bollywood song", "bollywood hit song", "bollywood new song",
     "bollywood romantic song", "bollywood sad song", "bollywood dance song",
     "bollywood party song", "bollywood item song", "bollywood classic song",
@@ -147,6 +157,8 @@ SEARCH_QUERIES = [
     "hindi new song 2024", "hindi new song 2025", "hindi new song 2026",
     "hindi lofi song", "hindi chill song", "hindi workout song",
     "hindi motivational song", "hindi gym song",
+
+    # ========== SINGERS (HINDI) ==========
     "arijit singh song", "arijit singh new song",
     "arijit singh sad song", "arijit singh romantic song",
     "atif aslam song", "atif aslam new song",
@@ -166,6 +178,8 @@ SEARCH_QUERIES = [
     "armaan malik song", "armaan malik new song",
     "sachet parampara song", "sachet tandon song",
     "palak muchhal song", "tulsi kumar song",
+
+    # ========== NAYE SINGERS ==========
     "shiva choudhary song", "shiva choudhary new song",
     "shiva choudhary hit song", "shiva choudhary haryanvi song",
     "bintu pabra song", "bintu pabra new song", "bintu pabra hit song",
@@ -193,6 +207,8 @@ SEARCH_QUERIES = [
     "mc square song", "mc square new song", "mc square rap song",
     "mc square haryanvi song", "mc square hit song",
     "mc square mtv hustle song",
+
+    # ========== HONEY SINGH / BADSHAH / RAP ==========
     "yo yo honey singh song", "honey singh song", "honey singh new song",
     "honey singh punjabi song", "honey singh hindi song",
     "honey singh hit song", "honey singh old song",
@@ -205,6 +221,8 @@ SEARCH_QUERIES = [
     "king song", "king new song",
     "krsna song", "seedhe maut song",
     "dino james song", "gully gang song",
+
+    # ========== GANGSTER SONGS ==========
     "gangster song", "gangster song hindi", "gangster song punjabi",
     "gangster rap song", "gangster rap hindi", "gangster rap punjabi",
     "desi gangster song", "indian gangster song",
@@ -212,6 +230,8 @@ SEARCH_QUERIES = [
     "gangster bgm song", "gangster rap new song",
     "sidhu moose wala gangster song", "sidhu moose wala gangster rap",
     "gulzaar chhaniwala gangster song",
+
+    # ========== LOVE / SAD / BREAKUP ==========
     "love song", "love song hindi", "love song punjabi",
     "love song bhojpuri", "hindi love song", "punjabi love song",
     "romantic song", "romantic song hindi", "romantic song punjabi",
@@ -232,6 +252,46 @@ SEARCH_QUERIES = [
     "hindi dard song", "hindi tanha song", "hindi judaai song",
     "hindi bewafa song", "hindi dhoka song",
     "punjabi breakup song", "punjabi heartbreak song",
+
+    # ========== BOLLYWOOD HEROES (NAYA) ==========
+    "Govind song", "Govind new song", "Govind old song",
+    "Govinda song", "Govinda new song", "Govinda hit song",
+    "salman khan song", "salman khan new song", "salman khan old song",
+    "salman khan hit song", "salman khan romantic song",
+    "amitabh bachchan song", "amitabh bachchan new song",
+    "amitabh bachchan old song", "amitabh bachchan hit song",
+    "aamir khan song", "aamir khan new song", "aamir khan old song",
+    "aamir khan hit song",
+    "akshay kumar song", "akshay kumar new song", "akshay kumar old song",
+    "akshay kumar hit song",
+    "shah rukh khan song", "shah rukh khan new song",
+    "shah rukh khan old song", "shah rukh khan hit song",
+    "hrithik roshan song", "hrithik roshan new song",
+    "hrithik roshan old song", "hrithik roshan hit song",
+    "ajay devgn song", "ajay devgn new song", "ajay devgn old song",
+    "ajay devgn hit song",
+    "ranbir kapoor song", "ranbir kapoor new song", "ranbir kapoor hit song",
+    "ranveer singh song", "ranveer singh new song", "ranveer singh hit song",
+    "varun dhawan song", "varun dhawan new song", "varun dhawan hit song",
+    "tiger shroff song", "tiger shroff new song", "tiger shroff hit song",
+    "sunny deol song", "sunny deol new song", "sunny deol old song",
+    "bobby deol song", "bobby deol new song", "bobby deol old song",
+    "sanjay dutt song", "sanjay dutt new song", "sanjay dutt old song",
+    "anil kapoor song", "anil kapoor new song", "anil kapoor old song",
+    "jackie shroff song", "jackie shroff new song", "jackie shroff old song",
+
+    # ========== BOLLYWOOD ACTRESSES (NAYA) ==========
+    "madhuri dixit song", "madhuri dixit new song", "madhuri dixit hit song",
+    "kajol song", "kajol new song", "kajol hit song",
+    "rani mukerji song", "rani mukerji new song", "rani mukerji hit song",
+    "kareena kapoor song", "kareena kapoor new song", "kareena kapoor hit song",
+    "katrina kaif song", "katrina kaif new song", "katrina kaif hit song",
+    "deepika padukone song", "deepika padukone new song", "deepika padukone hit song",
+    "alia bhatt song", "alia bhatt new song", "alia bhatt hit song",
+    "priyanka chopra song", "priyanka chopra new song", "priyanka chopra hit song",
+    "aishwarya rai song", "aishwarya rai new song", "aishwarya rai hit song",
+
+    # ========== SPECIFIC SONGS ==========
     "Daur Gulzaar Chhaniwala",
     "Tu hai kahan AUR",
     "Gabbar Bhi Nachega",
@@ -322,6 +382,8 @@ SEARCH_QUERIES = [
     "Chal Diye Tum Kahan AUR",
     "Babul Ka Ghar",
     "Nas Nas Kyu Dukhe",
+
+    # ========== BHAJAN ==========
     "kali mata song", "kali mata bhajan", "kali mata aarti",
     "kali mata new song", "kali mata hit song",
     "kalika mata song", "kalika mata bhajan", "kalika mata aarti",
@@ -391,47 +453,6 @@ SEARCH_QUERIES = [
     "gulshan kumar bhajan", "gulshan kumar song",
     "hariharan bhajan", "hariharan song",
     "suresh wadkar bhajan", "suresh wadkar song",
-    "ajay hooda song", "ajay hooda new song", "ajay hooda hit song",
-    "masoom sharma song", "masoom sharma new song",
-    "mukesh sharma urlaniya song", "mukesh sharma urlaniya new song",
-    "gulzaar chhaniwala song", "gulzaar chhaniwala new song",
-    "khesari lal song", "khesari lal new song",
-    "pawan singh song", "pawan singh new song",
-    "nirahua song", "nirahua new song",
-    "PS Polist song", "PS Polist new song",
-    "renuka panwar song", "sapna chaudhary song",
-    "manish sonipat aala song", "manish sonipat aala haryanvi song",
-    "raju punjabi song", "raju punjabi haryanvi song",
-    "shiva choudhary song", "shiva choudhary haryanvi song",
-    "bintu pabra song", "bintu pabra haryanvi song",
-    "dhanda nyoliwala song", "dhanda nyoliwala haryanvi song",
-    "satinder sartaaj song", "satinder sartaaj new song",
-    "satinder sartaaj hit song", "satinder sartaaj bhajan",
-    "daler mehndi song", "daler mehndi new song",
-    "daler mehndi hit song", "daler mehndi punjabi song",
-    "diljit dosanjh song", "diljit dosanjh new song",
-    "sidhu moose wala song", "sidhu moose wala new song",
-    "b praak song", "b praak new song",
-    "ammy virk song", "ammy virk new song",
-    "babbu maan song", "babbu maan old song",
-    "gurdas maan song", "gurdas maan old song",
-    "arijit singh song", "arijit singh new song",
-    "atif aslam song", "atif aslam new song",
-    "sonu nigam song", "sonu nigam old song",
-    "kishore kumar song", "kishore kumar hit song",
-    "lata mangeshkar song", "lata mangeshkar hit song",
-    "udit narayan song", "udit narayan hit song",
-    "kumar sanu song", "kumar sanu hit song",
-    "asha bhosle song", "asha bhosle hit song",
-    "mohammed rafi song", "mohammed rafi hit song",
-    "mukesh song", "mukesh old song",
-    "jubin nautiyal song", "jubin nautiyal new song",
-    "darshan raval song", "darshan raval new song",
-    "armaan malik song", "armaan malik new song",
-    "neha kakkar song", "neha kakkar new song",
-    "shreya ghoshal song", "shreya ghoshal romantic song",
-    "kailash kher song", "kailash kher sufi song",
-    "rapperiya baalam song", "rapperiya baalam rajasthani song",
 ]
 
 # ==================== GLOBALS ====================
@@ -446,6 +467,10 @@ current_status = "OFF"
 current_song = "-"
 total_sent = 0
 bot_loop = None
+
+# Rate limit tracking
+rate_limit_counter = 0
+rate_limited_until = None
 
 # ==================== HELPERS ====================
 def extract_video_id(url):
@@ -512,6 +537,19 @@ def extract_artists_from_title(title):
                 artists.append(part_clean)
     return artists
 
+def is_rate_limit_error(text):
+    """Bot ke reply mein 429 / rate limit check karo"""
+    if not text:
+        return False
+    t = text.lower()
+    if "429" in t:
+        return True
+    if "rate limit" in t or "too many request" in t:
+        return True
+    if "key 1" in t and "key 2" in t and "429" in t:
+        return True
+    return False
+
 async def db_already_sent(video_id):
     if sent_col is None:
         return False
@@ -535,7 +573,6 @@ async def db_mark_sent(video_id, link, title, query):
     )
 
 async def get_all_custom_queries():
-    """MongoDB + hardcoded queries merge karo"""
     queries = list(HARDCODED_CUSTOM_QUERIES)
     if custom_queries_col is not None:
         try:
@@ -624,6 +661,7 @@ async def get_latest_bot_message():
     return None
 
 async def wait_for_bot_reply_until_final(expected_video_id):
+    global rate_limit_counter
     start = time.time()
     last_activity = time.time()
     last_seen_text = None
@@ -651,6 +689,12 @@ async def wait_for_bot_reply_until_final(expected_video_id):
                     if time.time() - last_change_time > UPLOADING_STUCK_SEC:
                         print(f"[STUCK] Same message for {UPLOADING_STUCK_SEC}s -> resend needed")
                         return None
+
+                # ⬇️ RATE LIMIT CHECK
+                if is_rate_limit_error(latest.text):
+                    if expected_video_id and expected_video_id.lower() in txt:
+                        print(f"[RATE LIMIT] 429 detected for {expected_video_id}")
+                        return "RATE_LIMIT"
 
                 if "successfully uploaded" in txt or "success" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
@@ -710,7 +754,9 @@ async def send_and_wait_with_retry(link, expected_video_id):
 
         result = await wait_for_bot_reply_until_final(expected_video_id)
 
-        if result is None:
+        if result == "RATE_LIMIT":
+            return "RATE_LIMIT"
+        elif result is None:
             print(f"[STUCK] Attempt {attempt}: resending...")
             await asyncio.sleep(2)
             continue
@@ -721,14 +767,37 @@ async def send_and_wait_with_retry(link, expected_video_id):
 
     return False
 
+def seconds_until_midnight_ist():
+    """Kitne seconds baaki hain 12:01 AM IST tak"""
+    ist = timezone(timedelta(hours=5, minutes=30))
+    now = datetime.now(ist)
+    target = now.replace(hour=0, minute=1, second=0, microsecond=0)
+    if target <= now:
+        target += timedelta(days=1)
+    return (target - now).total_seconds()
+
 async def searcher_loop():
     global loop_running, current_status, current_song, total_sent
+    global rate_limit_counter, rate_limited_until
+
     last_artists = []
+    rate_limit_counter = 0
+
     while loop_running:
         try:
-            current_status = "SEARCHING..."
+            # ⬇️ Agar rate limited hai, to midnight tak wait
+            if rate_limited_until is not None:
+                wait_sec = seconds_until_midnight_ist()
+                current_status = f"RATE LIMITED - WAITING {int(wait_sec/60)} min for 12:01 AM IST"
+                print(f"[RATE LIMIT] Waiting {wait_sec:.0f}s until 12:01 AM IST")
+                await asyncio.sleep(wait_sec)
+                rate_limited_until = None
+                rate_limit_counter = 0
+                print("[RATE LIMIT] Restarting now!")
+                current_status = "RESTARTING AFTER RATE LIMIT..."
+                continue
 
-            # Custom queries har baar fresh fetch karo
+            current_status = "SEARCHING..."
             custom_queries = await get_all_custom_queries()
 
             q, link, vid, title = await asyncio.to_thread(
@@ -738,7 +807,6 @@ async def searcher_loop():
                 await asyncio.sleep(5)
                 continue
 
-            # ⬇️ PEHLE duplicate check (sirf successful songs ke liye)
             if await db_already_sent(vid):
                 print(f"[SKIP] Already sent: {vid}")
                 continue
@@ -756,13 +824,31 @@ async def searcher_loop():
             current_status = f"SENDING {vid} TO BOT..."
             result = await send_and_wait_with_retry(link, vid)
 
-            # ⬇️ SIRF SUCCESS/ALREADY par DB mein save karo
+            # ⬇️ RATE LIMIT HANDLING
+            if result == "RATE_LIMIT":
+                rate_limit_counter += 1
+                print(f"[RATE LIMIT] Count: {rate_limit_counter}/{RATE_LIMIT_CONFIRM_ATTEMPTS}")
+
+                if rate_limit_counter >= RATE_LIMIT_CONFIRM_ATTEMPTS:
+                    print(f"[RATE LIMIT] CONFIRMED after {RATE_LIMIT_CONFIRM_ATTEMPTS} attempts")
+                    rate_limited_until = time.time()
+                    current_status = "RATE LIMITED - WAITING FOR MIDNIGHT IST"
+                    current_song = "-"
+                    continue
+                else:
+                    current_status = f"RATE LIMIT {rate_limit_counter}/{RATE_LIMIT_CONFIRM_ATTEMPTS} - TRYING NEW LINK..."
+                    current_song = "-"
+                    await asyncio.sleep(2)
+                    continue
+
+            # Success ya fail - rate limit counter reset
+            rate_limit_counter = 0
+
             if result:
                 await db_mark_sent(vid, link, title, q)
                 total_sent += 1
                 current_status = f"SUCCESS {vid} - NEXT SONG"
             else:
-                # FAILED - DB mein save NAHI karo
                 current_status = f"FAILED {vid} - NEXT SONG"
                 print(f"[FAILED] Not saving to DB: {vid}")
 
@@ -848,7 +934,6 @@ PANEL_HTML = """
 
 @app.route("/")
 def index():
-    # Sync version ke liye custom queries fetch (hardcoded + DB)
     custom_list = list(HARDCODED_CUSTOM_QUERIES)
     if custom_queries_col is not None and bot_loop is not None:
         try:
