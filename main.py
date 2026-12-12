@@ -6,10 +6,10 @@ import asyncio
 import threading
 from datetime import datetime, timedelta, timezone
 
+import yt_dlp
 from flask import Flask, redirect, render_template_string, request
 from pyrogram import Client as PyroClient
 from motor.motor_asyncio import AsyncIOMotorClient
-from youtubesearchpython import CustomSearch, VideoSortOrder
 
 # ==================== HARDCODED CONFIG ====================
 BOT_USERNAME = "VIP_SONG_TEST_BOT"
@@ -23,22 +23,42 @@ MONGODB_URI = "mongodb+srv://nikilsaxena843_db_user:3gF2wyT4IjsFt0cY@vipbot.puv6
 DB_NAME = "VIP_SONG_LINK"
 COLLECTION_NAME = "sent_links"
 CUSTOM_QUERIES_COLLECTION = "custom_queries"
+SENT_TITLES_COLLECTION = "sent_titles"
 
 REPLY_TIMEOUT = 1800
-RESULTS_PER_QUERY = 20
+RESULTS_PER_QUERY = 300          # yt-dlp se 300 results
 PANEL_PORT = 8080
 
 MIN_DURATION_SEC = 120
 MAX_DURATION_SEC = 1200
-
 MIN_VIEWS = 10000
 
 NO_RESPONSE_RETRY_SEC = 5
 UPLOADING_STUCK_SEC = 120
 MAX_RESEND_ATTEMPTS = 5
-
-# ⬇️ RATE LIMIT SETTINGS
 RATE_LIMIT_CONFIRM_ATTEMPTS = 10
+
+# ==================== NEGATIVE KEYWORDS (SKIP) ====================
+NEGATIVE_PATTERNS = [
+    r"\btrailer\b", r"\bteaser\b", r"\bpreview\b", r"\bpromo\b",
+    r"\bpromotion\b", r"\bpromotional\b",
+    r"\breaction\b", r"\breacting\b", r"\bbreakdown\b", r"\banalysis\b",
+    r"\breview\b", r"\bmaths?\b", r"\bmathematics\b", r"\btutorial\b",
+    r"\blecture\b", r"\bclass\b", r"\bexam\b", r"\bstudy\b",
+    r"\bnews\b", r"\binterview\b", r"\bpodcast\b", r"\bgameplay\b",
+    r"\bstatus\b", r"\bwhatsapp status\b", r"\binstagram reels?\b",
+]
+
+# ==================== LANGUAGE SCRIPT RANGES (SKIP) ====================
+SKIP_SCRIPT_RANGES = [
+    (0x0980, 0x09FF),  # Bengali
+    (0x0A80, 0x0AFF),  # Gujarati
+    (0x0B80, 0x0BFF),  # Tamil
+    (0x0C00, 0x0C7F),  # Telugu
+    (0x0C80, 0x0CFF),  # Kannada
+    (0x0D00, 0x0D7F),  # Malayalam
+    (0x0B00, 0x0B7F),  # Odia
+]
 
 # ==================== HARDCODED CUSTOM QUERIES ====================
 HARDCODED_CUSTOM_QUERIES = [
@@ -460,6 +480,7 @@ app = Flask(__name__)
 pyro_app = None
 mongo_client = None
 sent_col = None
+sent_titles_col = None
 custom_queries_col = None
 loop_task = None
 loop_running = False
@@ -467,44 +488,17 @@ current_status = "OFF"
 current_song = "-"
 total_sent = 0
 bot_loop = None
-
-# Rate limit tracking
 rate_limit_counter = 0
 rate_limited_until = None
 
 # ==================== HELPERS ====================
-def extract_video_id(url):
-    m = re.search(r"(?:v=|youtu\.be/|/embed/|/shorts/)([0-9A-Za-z_-]{11})", url)
-    return m.group(1) if m else None
-
-def parse_duration(duration_str):
-    if not duration_str:
-        return None
-    try:
-        parts = duration_str.split(":")
-        parts = [int(p) for p in parts]
-        if len(parts) == 2:
-            return parts[0] * 60 + parts[1]
-        elif len(parts) == 3:
-            return parts[0] * 3600 + parts[1] * 60 + parts[2]
-        else:
-            return None
-    except Exception:
-        return None
-
-def parse_views(view_str):
-    if not view_str:
-        return 0
-    try:
-        digits = re.sub(r'[^\d]', '', str(view_str).split(' ')[0])
-        return int(digits) if digits else 0
-    except Exception:
-        return 0
-
-def extract_artists_from_title(title):
+def normalize_title(title):
+    """Title ko normalize karo duplicate check ke liye."""
     if not title:
-        return []
-    junk_words = [
+        return ""
+    t = title.lower()
+    t = re.sub(r'[\(\[\{].*?[\)\]\}]', '', t)
+    junk = [
         "official", "video", "song", "music", "new", "latest", "full",
         "hd", "4k", "1080p", "audio", "lyrical", "lyrics", "label",
         "presented", "presents", "ft", "feat", "featuring", "starring",
@@ -512,43 +506,62 @@ def extract_artists_from_title(title):
         "producer", "channel", "subscribe", "like", "share", "comment",
         "haryanvi", "bhojpuri", "punjabi", "bollywood", "hindi",
         "trending", "viral", "hit", "superhit", "blockbuster",
-        "2024", "2025", "2026", "2023",
+        "remix", "cover", "version", "8d", "dj", "edm",
+        "2023", "2024", "2025", "2026",
     ]
-    parts = re.split(r'[|\-•&]', title)
-    artists = []
-    for part in parts:
-        part = part.strip()
-        if not part:
-            continue
-        part_clean = re.sub(r'[\(\[\{].*?[\)\]\}]', '', part).strip()
-        if not part_clean:
-            continue
-        lower_part = part_clean.lower()
-        is_junk = False
-        for junk in junk_words:
-            if junk in lower_part and len(part_clean.split()) <= 2:
-                is_junk = True
-                break
-        if is_junk:
-            continue
-        words = part_clean.split()
-        if 1 <= len(words) <= 4:
-            if not all(w.isdigit() for w in words):
-                artists.append(part_clean)
-    return artists
+    for j in junk:
+        t = re.sub(r'\b' + re.escape(j) + r'\b', '', t)
+    t = re.sub(r'[^a-z0-9\s]', ' ', t)
+    t = re.sub(r'\s+', ' ', t).strip()
+    return t[:80]
 
-def is_rate_limit_error(text):
-    """Bot ke reply mein 429 / rate limit check karo"""
-    if not text:
-        return False
-    t = text.lower()
-    if "429" in t:
+def is_negative_content(title):
+    if not title:
         return True
-    if "rate limit" in t or "too many request" in t:
-        return True
-    if "key 1" in t and "key 2" in t and "429" in t:
-        return True
+    t = title.lower()
+    for pattern in NEGATIVE_PATTERNS:
+        if re.search(pattern, t):
+            return True
     return False
+
+def is_skip_language(title):
+    if not title:
+        return False
+    for ch in title:
+        cp = ord(ch)
+        for start, end in SKIP_SCRIPT_RANGES:
+            if start <= cp <= end:
+                return True
+    return False
+
+def parse_views(view_count):
+    """yt-dlp se view_count integer aata hai, ya None."""
+    if view_count is None:
+        return 0
+    try:
+        return int(view_count)
+    except Exception:
+        return 0
+
+async def db_title_already_sent(norm_title):
+    if sent_titles_col is None or not norm_title:
+        return False
+    doc = await sent_titles_col.find_one({"norm_title": norm_title})
+    return doc is not None
+
+async def db_mark_title_sent(norm_title, original_title, video_id):
+    if sent_titles_col is None or not norm_title:
+        return
+    await sent_titles_col.update_one(
+        {"norm_title": norm_title},
+        {"$set": {
+            "norm_title": norm_title,
+            "original_title": original_title,
+            "video_id": video_id,
+            "sent_at": time.time(),
+        }},
+        upsert=True,
+    )
 
 async def db_already_sent(video_id):
     if sent_col is None:
@@ -584,72 +597,111 @@ async def get_all_custom_queries():
             print("Custom queries fetch error:", e)
     return queries
 
+def search_with_ytdlp(query, max_results=RESULTS_PER_QUERY):
+    """
+    yt-dlp se search karo. Koi limit nahi, jitne chahein results.
+    Returns list of dicts with: id, title, channel, duration, view_count, url
+    """
+    ydl_opts = {
+        'extract_flat': True,
+        'quiet': True,
+        'skip_download': True,
+        'no_warnings': True,
+        'playlistend': max_results,
+    }
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(f"ytsearch{max_results}:{query}", download=False)
+            return info.get('entries', []) or []
+    except Exception as e:
+        print(f"[yt-dlp] Search error for '{query}': {e}")
+        return []
+
 def search_random_song(last_artists=None, custom_queries=None):
+    """
+    Search karo yt-dlp se - zyada results fetch karo, filter lagao.
+    """
     if custom_queries is None:
         custom_queries = []
-    for attempt in range(10):
-        if last_artists and random.random() < 0.7:
+
+    all_candidates = []
+
+    for attempt in range(5):
+        # Query decide
+        if last_artists and random.random() < 0.6:
             artist = random.choice(last_artists)
             q = f"{artist} new song"
-            print(f"[RELATED] Searching for artist: {artist}")
+            print(f"[RELATED] {artist}")
         elif custom_queries and random.random() < 0.5:
             q = random.choice(custom_queries)
-            print(f"[CUSTOM] Searching: {q[:50]}")
+            print(f"[CUSTOM] {q[:50]}")
         else:
             q = random.choice(SEARCH_QUERIES)
-
-        use_new = random.random() < 0.5
-        sort_order = VideoSortOrder.uploadDate if use_new else VideoSortOrder.viewCount
-        sort_label = "NEW" if use_new else "POPULAR"
-        print(f"[SORT] Mode: {sort_label}")
+            print(f"[DEFAULT] {q[:50]}")
 
         try:
-            vs = CustomSearch(q, sort_order, limit=RESULTS_PER_QUERY)
-            res = vs.result().get("result", [])
-            if not res:
+            entries = search_with_ytdlp(q, max_results=RESULTS_PER_QUERY)
+            if not entries:
+                print(f"[yt-dlp] No results for '{q}'")
                 continue
 
-            filtered = []
-            for v in res:
-                dur_str = v.get("duration")
-                dur_sec = parse_duration(dur_str)
-                if dur_sec is None:
-                    continue
-                if not (MIN_DURATION_SEC <= dur_sec <= MAX_DURATION_SEC):
+            for entry in entries:
+                if not entry:
                     continue
 
-                view_text = v.get("viewCount", {}).get("text", "0")
-                views = parse_views(view_text)
+                vid = entry.get('id')
+                if not vid:
+                    continue
+
+                title = entry.get('title', '')
+                channel = entry.get('uploader') or entry.get('channel') or ''
+                duration = entry.get('duration')  # seconds
+                view_count = entry.get('view_count')
+
+                # Duration filter
+                if duration is None:
+                    continue
+                if not (MIN_DURATION_SEC <= duration <= MAX_DURATION_SEC):
+                    continue
+
+                # Views filter
+                views = parse_views(view_count)
                 if views < MIN_VIEWS:
                     continue
 
-                channel_name = v.get("channel", {}).get("name", "")
-                filtered.append((v, views, channel_name))
+                # Negative content filter
+                if is_negative_content(title):
+                    print(f"[SKIP-NEG] {title[:50]}")
+                    continue
 
-            if not filtered:
-                print(f"[FILTER] '{q}' ({sort_label}) -> no valid video, retry...")
-                continue
+                # Language filter
+                if is_skip_language(title):
+                    print(f"[SKIP-LANG] {title[:50]}")
+                    continue
 
-            if use_new:
-                top_picks = filtered[:3]
-            else:
-                filtered.sort(key=lambda x: x[1], reverse=True)
-                top_picks = filtered[:5]
+                # Title normalize
+                norm = normalize_title(title)
+                if not norm or len(norm) < 5:
+                    continue
 
-            v, views, channel = random.choice(top_picks)
-            vid = v.get("id")
-            if not vid:
-                continue
-            link = f"https://youtu.be/{vid}"
-            title = v.get("title", "")
-            dur_str = v.get("duration", "?")
-            pub_time = v.get("publishedTime", "?")
-            print(f"[PICK] {vid} | {dur_str} | {views} views | {pub_time} | {title[:40]}")
-            return q, link, vid, title
+                all_candidates.append((vid, title, channel, duration, views, norm, q))
+
+            if len(all_candidates) >= 20:
+                break
+
         except Exception as e:
             print("Search error:", e)
             continue
-    return None, None, None, None
+
+    if not all_candidates:
+        return None, None, None, None
+
+    # Random pick from candidates
+    vid, title, channel, duration, views, norm, q = random.choice(all_candidates)
+    link = f"https://youtu.be/{vid}"
+    dur_str = f"{duration // 60}:{duration % 60:02d}"
+    print(f"[PICK] {vid} | {dur_str} | {views} views | {title[:50]}")
+    return q, link, vid, title
 
 async def get_latest_bot_message():
     try:
@@ -660,8 +712,13 @@ async def get_latest_bot_message():
         pass
     return None
 
+def is_rate_limit_error(text):
+    if not text:
+        return False
+    t = text.lower()
+    return "429" in t or "rate limit" in t or "too many request" in t
+
 async def wait_for_bot_reply_until_final(expected_video_id):
-    global rate_limit_counter
     start = time.time()
     last_activity = time.time()
     last_seen_text = None
@@ -687,32 +744,30 @@ async def wait_for_bot_reply_until_final(expected_video_id):
                     last_change_time = time.time()
                 else:
                     if time.time() - last_change_time > UPLOADING_STUCK_SEC:
-                        print(f"[STUCK] Same message for {UPLOADING_STUCK_SEC}s -> resend needed")
+                        print(f"[STUCK] {UPLOADING_STUCK_SEC}s -> resend")
                         return None
 
-                # ⬇️ RATE LIMIT CHECK
                 if is_rate_limit_error(latest.text):
                     if expected_video_id and expected_video_id.lower() in txt:
-                        print(f"[RATE LIMIT] 429 detected for {expected_video_id}")
+                        print(f"[RATE LIMIT] {expected_video_id}")
                         return "RATE_LIMIT"
 
                 if "successfully uploaded" in txt or "success" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
-                        print(f"[REPLY] SUCCESS for {expected_video_id}")
+                        print(f"[SUCCESS] {expected_video_id}")
                         return True
 
                 if "already exists" in txt or "already uploaded" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
-                        print(f"[REPLY] ALREADY EXISTS for {expected_video_id}")
+                        print(f"[ALREADY] {expected_video_id}")
                         return True
 
                 if "failed" in txt or "error occurred" in txt:
                     if expected_video_id and expected_video_id.lower() in txt:
-                        print(f"[REPLY] FAILED for {expected_video_id}")
+                        print(f"[FAILED] {expected_video_id}")
                         return False
 
-                if "invalid link" in txt or "invalid youtube link" in txt:
-                    print(f"[REPLY] INVALID LINK")
+                if "invalid link" in txt:
                     return False
 
         except Exception as e:
@@ -720,7 +775,7 @@ async def wait_for_bot_reply_until_final(expected_video_id):
 
         await asyncio.sleep(1)
 
-    print(f"[REPLY] Full timeout for {expected_video_id}!")
+    print(f"[TIMEOUT] {expected_video_id}")
     return False
 
 async def send_to_bot(link):
@@ -748,7 +803,7 @@ async def send_and_wait_with_retry(link, expected_video_id):
         current_msg = await get_latest_bot_message()
 
         if current_msg is None or current_msg == prev_msg:
-            print(f"[RETRY] No response (attempt {attempt}), resending...")
+            print(f"[RETRY] No response (attempt {attempt})")
             await asyncio.sleep(2)
             continue
 
@@ -757,7 +812,7 @@ async def send_and_wait_with_retry(link, expected_video_id):
         if result == "RATE_LIMIT":
             return "RATE_LIMIT"
         elif result is None:
-            print(f"[STUCK] Attempt {attempt}: resending...")
+            print(f"[STUCK] attempt {attempt}")
             await asyncio.sleep(2)
             continue
         elif result is True:
@@ -768,7 +823,6 @@ async def send_and_wait_with_retry(link, expected_video_id):
     return False
 
 def seconds_until_midnight_ist():
-    """Kitne seconds baaki hain 12:01 AM IST tak"""
     ist = timezone(timedelta(hours=5, minutes=30))
     now = datetime.now(ist)
     target = now.replace(hour=0, minute=1, second=0, microsecond=0)
@@ -785,16 +839,14 @@ async def searcher_loop():
 
     while loop_running:
         try:
-            # ⬇️ Agar rate limited hai, to midnight tak wait
             if rate_limited_until is not None:
                 wait_sec = seconds_until_midnight_ist()
-                current_status = f"RATE LIMITED - WAITING {int(wait_sec/60)} min for 12:01 AM IST"
-                print(f"[RATE LIMIT] Waiting {wait_sec:.0f}s until 12:01 AM IST")
+                current_status = f"RATE LIMITED - WAITING {int(wait_sec/60)}min"
+                print(f"[RATE LIMIT] Waiting {wait_sec:.0f}s")
                 await asyncio.sleep(wait_sec)
                 rate_limited_until = None
                 rate_limit_counter = 0
-                print("[RATE LIMIT] Restarting now!")
-                current_status = "RESTARTING AFTER RATE LIMIT..."
+                print("[RATE LIMIT] Restarting!")
                 continue
 
             current_status = "SEARCHING..."
@@ -807,50 +859,62 @@ async def searcher_loop():
                 await asyncio.sleep(5)
                 continue
 
+            # Video ID duplicate check
             if await db_already_sent(vid):
-                print(f"[SKIP] Already sent: {vid}")
+                print(f"[SKIP-VID] {vid}")
                 continue
 
-            new_artists = extract_artists_from_title(title)
+            # Title duplicate check
+            norm = normalize_title(title)
+            if await db_title_already_sent(norm):
+                print(f"[SKIP-TITLE] {norm[:50]}")
+                continue
+
+            # Artists extract
+            new_artists = []
+            parts = re.split(r'[|\-•&]', title)
+            for part in parts:
+                part = part.strip()
+                if part and 1 <= len(part.split()) <= 4 and not part.isdigit():
+                    if part not in last_artists:
+                        new_artists.append(part)
             if new_artists:
-                print(f"[ARTISTS] Found: {new_artists}")
                 for a in new_artists:
                     if a not in last_artists:
                         last_artists.append(a)
-                if len(last_artists) > 10:
-                    last_artists = last_artists[-10:]
+                if len(last_artists) > 15:
+                    last_artists = last_artists[-15:]
 
-            current_song = f"{title} ({vid})"
-            current_status = f"SENDING {vid} TO BOT..."
+            current_song = f"{title[:60]} ({vid})"
+            current_status = f"SENDING {vid}..."
             result = await send_and_wait_with_retry(link, vid)
 
-            # ⬇️ RATE LIMIT HANDLING
             if result == "RATE_LIMIT":
                 rate_limit_counter += 1
-                print(f"[RATE LIMIT] Count: {rate_limit_counter}/{RATE_LIMIT_CONFIRM_ATTEMPTS}")
+                print(f"[RATE LIMIT] {rate_limit_counter}/{RATE_LIMIT_CONFIRM_ATTEMPTS}")
 
                 if rate_limit_counter >= RATE_LIMIT_CONFIRM_ATTEMPTS:
-                    print(f"[RATE LIMIT] CONFIRMED after {RATE_LIMIT_CONFIRM_ATTEMPTS} attempts")
+                    print(f"[RATE LIMIT] CONFIRMED!")
                     rate_limited_until = time.time()
-                    current_status = "RATE LIMITED - WAITING FOR MIDNIGHT IST"
+                    current_status = "RATE LIMITED - WAITING MIDNIGHT IST"
                     current_song = "-"
                     continue
                 else:
-                    current_status = f"RATE LIMIT {rate_limit_counter}/{RATE_LIMIT_CONFIRM_ATTEMPTS} - TRYING NEW LINK..."
+                    current_status = f"RATE {rate_limit_counter}/{RATE_LIMIT_CONFIRM_ATTEMPTS}"
                     current_song = "-"
                     await asyncio.sleep(2)
                     continue
 
-            # Success ya fail - rate limit counter reset
             rate_limit_counter = 0
 
             if result:
                 await db_mark_sent(vid, link, title, q)
+                await db_mark_title_sent(norm, title, vid)
                 total_sent += 1
-                current_status = f"SUCCESS {vid} - NEXT SONG"
+                current_status = f"SUCCESS {vid}"
             else:
-                current_status = f"FAILED {vid} - NEXT SONG"
-                print(f"[FAILED] Not saving to DB: {vid}")
+                current_status = f"FAILED {vid}"
+                print(f"[FAILED] Not saving: {vid}")
 
             current_song = "-"
             await asyncio.sleep(3)
@@ -875,8 +939,7 @@ PANEL_HTML = """
         h1 { color: #00e0a0; }
         .box { background: #1c1c1c; padding: 20px; border-radius: 12px; max-width: 600px; margin: 0 auto 20px; }
         .btn { padding: 12px 30px; margin: 5px; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; color: white; }
-        .on { background: #00b36b; }
-        .off { background: #d93025; }
+        .on { background: #00b36b; } .off { background: #d93025; }
         .status { margin-top: 15px; font-size: 15px; }
         .status b { color: #00e0a0; }
         .info { margin-top: 10px; font-size: 13px; color: #aaa; }
@@ -904,7 +967,6 @@ PANEL_HTML = """
             <button class="btn off" type="submit">OFF</button>
         </form>
     </div>
-
     <div class="box">
         <div class="section-title">🔍 Custom Search Queries</div>
         <form action="/add_query" method="post">
@@ -921,12 +983,8 @@ PANEL_HTML = """
                 </form>
             </div>
             {% endfor %}
-            {% if not custom_queries %}
-            <div class="info">Koi custom query nahi.</div>
-            {% endif %}
         </div>
     </div>
-
     <script>setTimeout(()=>location.reload(), 5000);</script>
 </body>
 </html>
@@ -945,15 +1003,11 @@ def index():
                 q = d.get("query")
                 if q and q not in custom_list:
                     custom_list.append(q)
-        except Exception as e:
-            print("Panel fetch error:", e)
-
+        except Exception:
+            pass
     return render_template_string(
-        PANEL_HTML,
-        status=current_status,
-        current_song=current_song,
-        total_sent=total_sent,
-        custom_queries=custom_list,
+        PANEL_HTML, status=current_status, current_song=current_song,
+        total_sent=total_sent, custom_queries=custom_list,
     )
 
 @app.route("/start")
@@ -985,7 +1039,7 @@ def add_query():
             )
             future.result(timeout=5)
         except Exception as e:
-            print("Add query error:", e)
+            print("Add error:", e)
     return redirect("/")
 
 @app.route("/delete_query", methods=["POST"])
@@ -994,12 +1048,11 @@ def delete_query():
     if q and custom_queries_col is not None and bot_loop is not None:
         try:
             future = asyncio.run_coroutine_threadsafe(
-                custom_queries_col.delete_one({"query": q}),
-                bot_loop,
+                custom_queries_col.delete_one({"query": q}), bot_loop,
             )
             future.result(timeout=5)
         except Exception as e:
-            print("Delete query error:", e)
+            print("Delete error:", e)
     return redirect("/")
 
 def run_panel():
@@ -1007,34 +1060,33 @@ def run_panel():
 
 # ==================== MAIN ====================
 async def main():
-    global pyro_app, mongo_client, sent_col, custom_queries_col, bot_loop
+    global pyro_app, mongo_client, sent_col, sent_titles_col, custom_queries_col, bot_loop
 
     print("Connecting MongoDB...")
     mongo_client = AsyncIOMotorClient(MONGODB_URI, serverSelectionTimeoutMS=20000)
     await mongo_client.admin.command("ping")
     db = mongo_client[DB_NAME]
     sent_col = db[COLLECTION_NAME]
+    sent_titles_col = db[SENT_TITLES_COLLECTION]
     custom_queries_col = db[CUSTOM_QUERIES_COLLECTION]
     await sent_col.create_index("video_id", unique=True)
+    await sent_titles_col.create_index("norm_title", unique=True)
     print(f"MongoDB connected: {DB_NAME}")
 
     print("Connecting Pyrogram...")
     pyro_app = PyroClient(
-        "vip_sender",
-        api_id=API_ID,
-        api_hash=API_HASH,
-        session_string=STRING_SESSION,
-        in_memory=True,
+        "vip_sender", api_id=API_ID, api_hash=API_HASH,
+        session_string=STRING_SESSION, in_memory=True,
     )
     await pyro_app.start()
     me = await pyro_app.get_me()
-    print(f"Pyrogram connected as: {me.first_name} (@{me.username})")
+    print(f"Pyrogram connected: {me.first_name}")
 
     bot_loop = asyncio.get_event_loop()
     threading.Thread(target=run_panel, daemon=True).start()
-    print(f"Web panel running on port {PANEL_PORT}")
+    print(f"Panel port {PANEL_PORT}")
 
-    print("Ready. Open web panel and press ON.")
+    print("Ready. Open panel and press ON.")
     await asyncio.Event().wait()
 
 if __name__ == "__main__":
